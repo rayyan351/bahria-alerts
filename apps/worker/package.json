@@ -1,0 +1,31 @@
+{
+  "name": "@bahria-alerts/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Checks the portals on a schedule, detects changes and sends alerts.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "tsx src/index.ts run",
+    "once": "tsx src/index.ts once",
+    "status": "tsx src/index.ts status",
+    "resume": "tsx src/index.ts resume",
+    "test-email": "tsx src/index.ts test-email"
+  },
+  "dependencies": {
+    "@bahria-alerts/core": "workspace:*",
+    "@bahria-alerts/db": "workspace:*",
+    "@bahria-alerts/portal-client": "workspace:*",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.0"
+  }
+}

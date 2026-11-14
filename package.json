@@ -9,7 +9,10 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "probe": "pnpm --filter @bahria-alerts/portal-client probe"
+    "probe": "pnpm --filter @bahria-alerts/portal-client probe",
+    "once": "pnpm --filter @bahria-alerts/worker once",
+    "start": "pnpm --filter @bahria-alerts/worker start",
+    "status": "pnpm --filter @bahria-alerts/worker status"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

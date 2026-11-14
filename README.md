@@ -6,42 +6,71 @@ The design, discovery findings and roadmap live in the **"Bahria Alerts — Disc
 
 ## Status
 
-**Phase 0: `packages/portal-client`** ✅
-
-Read-only client for the portals: CMS sign-in, CMS-to-LMS single sign-on, and parsers for every page we need, with 68 tests.
-
-Next up: Phase 1, which adds the database, the diff engine and email alerts.
+- **Phase 0: `packages/portal-client`** ✅ Verified on the live portal (15 Nov 2026).
+- **Phase 1: change detection, database, reminders and email alerts** ✅ Built and tested (120 tests). Needs its first live run.
+- Next: Phase 2, the web app (sign-up, settings, phone notifications, design).
 
 ## Requirements
 
-- Node.js 22 or newer
-- pnpm (`corepack enable`, then pnpm comes with Node)
+- Node.js 22 or newer, and pnpm (`npm install -g pnpm`)
+- A Postgres database (Neon or Supabase free tier)
+- Optional: a Resend API key. Without one, emails are printed in the terminal.
 
 ## Quick start
 
 ```bash
 pnpm install
-pnpm test          # runs every test, no network needed
+pnpm test          # 120 tests, no network or database server needed
 pnpm typecheck
 ```
 
-### Try it against the real portal (your own account, read-only)
+### Run the checker
+
+```bash
+cd apps/worker
+cp .env.example .env     # fill in DATABASE_URL, your CMS login and OWNER_EMAIL
+pnpm once                # one check. The first run saves everything and sends nothing
+pnpm status              # what is stored, and the last runs
+pnpm start               # keep checking: every 30 min by day, every 2 h overnight
+```
+
+Other commands: `pnpm test-email`, and `pnpm resume` (after fixing a wrong password).
+
+Database tables are created automatically on first run.
+
+### What you get emailed about
+
+| Alert | When |
+|---|---|
+| 📝 New assignment | A new row appears on a course's Assignments page |
+| ✏️ Deadline changed | The deadline moves, including "extended only for missing" |
+| 🔄 File updated / ✅ Solution released | The teacher re-uploads the file or posts a solution |
+| ⏰ Due within 24 hours / 🚨 Due in N hours | Once each, per deadline |
+| 📚 Lecture notes, 🧪 quiz files, 📢 announcements | Checked every 6 to 24 hours |
+| ✅ / ❌ Attendance marked, 🎓 result posted | Owner only |
+| 📋 Teacher surveys are open | Once, when surveys lock the LMS |
+
+### Probe the portal directly
 
 ```bash
 cd packages/portal-client
-cp .env.example .env   # put your enrollment and password in .env
-pnpm probe             # all courses
-pnpm probe --course "data structures"
-pnpm probe --lms-only  # skip attendance and results
+cp .env.example .env
+pnpm probe
 ```
-
-`.env` is gitignored. The probe only signs in and reads pages. It never submits anything.
 
 ## Repository layout
 
 ```
-apps/                    (Phase 1+) web app and worker
+apps/
+  worker/                the checker
+    src/cycle.ts         one check: sign in, read, diff, save, remind, email
+    src/store.ts         database queries
+    src/notifier/        email rendering, Resend, delivery with retries
+    src/schedule.ts      when the next check runs
+    test/                full cycles against a fake portal + in-memory Postgres
 packages/
+  core/                  rules with no I/O: diff engine, reminders, formatting
+  db/                    Drizzle schema and SQL migrations
   portal-client/         everything that talks to the Bahria portals
     src/
       http/session.ts    cookie jar, manual redirects, polite delays, retries
@@ -65,6 +94,17 @@ packages/
 3. **Fail loudly, alert never on bad data.** If a page's columns aren't exactly what the parser expects, it throws `LAYOUT_CHANGED` instead of guessing.
 4. **Personal data stays separate.** Fields that belong only to the logged-in student (submission status, marks) sit under `personal` and must never go into class-wide alerts.
 5. **No secrets in logs.** Error details never contain passwords. URLs pass through `redactUrl()` before logging. LMS download keys (which contain the viewer's student id) are never stored. Only the file name is kept.
+
+## Guarantees the tests enforce
+
+- The first check of a course never sends alerts (baseline).
+- An alert is sent once: the database has a unique key per event, person and channel.
+- Nothing is sent from a failed or unreadable fetch. A layout change stops that page only and emails the admin.
+- An item counts as removed only after two successful checks without it.
+- Two wrong-password answers pause all checks, so the account is never locked out.
+- Reminders still go out when the portal is down.
+- Attendance and results go to the owner only. Shared rows hold no personal data.
+- Teacher-written text is escaped in HTML emails.
 
 ## Error codes
 

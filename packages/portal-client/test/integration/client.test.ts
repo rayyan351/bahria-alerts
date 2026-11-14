@@ -190,6 +190,18 @@ describe("LMS single sign-on", () => {
     await expectCode(client.getAssignments("MjAyNjM%3D", "MTUxNzQ1"), "SESSION_EXPIRED");
   });
 
+  it("throws LAYOUT_CHANGED when the LMS shows a different course than requested", async () => {
+    mockSuccessfulLogin();
+    mockLmsHandoff();
+    lms()
+      .intercept({ path: "/Student/Assignments.php?s=MjAyNjM%3D&oc=MTUxNzQy", method: "GET" })
+      .reply(200, lmsPage("assignments-basic.table.html")); // fixture has MTUxNzQ1 selected
+
+    await client.signIn(CREDS);
+    await client.openLms();
+    await expectCode(client.getAssignments("MjAyNjM%3D", "MTUxNzQy"), "LAYOUT_CHANGED");
+  });
+
   it("refuses LMS calls before openLms()", async () => {
     await expectCode(client.getAssignments("MjAyNjM%3D", "MTUxNzQ1"), "SESSION_EXPIRED");
   });

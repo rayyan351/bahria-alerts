@@ -1,0 +1,25 @@
+import { z } from "zod";
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1),
+  BAHRIA_ENROLLMENT: z.string().min(1),
+  BAHRIA_PASSWORD: z.string().min(1),
+  BAHRIA_CAMPUS_ID: z.string().default("2"),
+  OWNER_EMAIL: z.email(),
+  OWNER_NAME: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default("Bahria Alerts <onboarding@resend.dev>"),
+  ATTENDANCE_WARN_BELOW: z.coerce.number().min(0).max(100).default(75),
+});
+
+export type Env = z.infer<typeof schema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = schema.safeParse(source);
+  if (!parsed.success) {
+    // Only names are printed, never values.
+    const missing = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
+    throw new Error(`Missing or invalid settings in .env: ${missing}. See apps/worker/.env.example.`);
+  }
+  return parsed.data;
+}

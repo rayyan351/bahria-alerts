@@ -131,6 +131,14 @@ export class BahriaPortalClient {
     if (!/^[A-Za-z0-9%+/=]+$/.test(semester) || !/^[A-Za-z0-9%+/=]+$/.test(course)) {
       throw new PortalError("LAYOUT_CHANGED", "Unexpected semester or course id format");
     }
-    return this.lmsGet(`${LMS_ORIGIN}${LMS_PATHS[page]}?s=${semester}&oc=${course}`);
+    const res = await this.lmsGet(`${LMS_ORIGIN}${LMS_PATHS[page]}?s=${semester}&oc=${course}`);
+
+    // Guard: if the LMS ignored our course id it shows a "select a course" placeholder, which would
+    // look exactly like "this course has no items". Make sure the page is really for our course.
+    const selected = parsePageContext(res.body).courses.find((c) => c.selected);
+    if (selected?.encodedId !== course) {
+      throw new PortalError("LAYOUT_CHANGED", "The LMS did not open the requested course", { page });
+    }
+    return res;
   }
 }
