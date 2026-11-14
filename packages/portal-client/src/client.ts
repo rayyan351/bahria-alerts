@@ -1,0 +1,136 @@
+import type { Dispatcher } from "undici";
+import { CMS_ORIGIN, CMS_PATHS, LMS_ORIGIN, LMS_PATHS, type PortalClientOptions } from "./config.js";
+import { isCmsLoginPage, isSurveyPage, loginToCms, type CmsCredentials } from "./cms/login.js";
+import { parseAttendance, parseResults, type CmsAttendanceRow, type CmsResultRow } from "./cms/parsers.js";
+import { PortalError } from "./errors.js";
+import { PortalSession, redactUrl, type PageResponse } from "./http/session.js";
+import {
+  parseAnnouncements,
+  parseAssignments,
+  parseLectureNotes,
+  parsePageContext,
+  parseQuizzes,
+  type LmsAnnouncement,
+  type LmsAssignment,
+  type LmsLectureNote,
+  type LmsPageContext,
+  type LmsQuiz,
+} from "./lms/parsers.js";
+
+type LmsContentPage = keyof Pick<typeof LMS_PATHS, "assignments" | "quizzes" | "announcements" | "lectureNotes">;
+
+/**
+ * Read-only client for one student account.
+ *
+ *   const client = new BahriaPortalClient();
+ *   await client.signIn({ enrollment, password });
+ *   await client.openLms();
+ *   const { semesters, courses } = await client.getLmsContext();
+ *   const items = await client.getAssignments(semesters[0].encodedId, courses[0].encodedId);
+ *
+ * This client never submits anything except the sign-in form.
+ */
+export class BahriaPortalClient {
+  private readonly session: PortalSession;
+  private signedIn = false;
+  private lmsOpen = false;
+
+  constructor(options: PortalClientOptions = {}, dispatcher?: Dispatcher) {
+    this.session = new PortalSession(options, dispatcher);
+  }
+
+  async signIn(creds: CmsCredentials): Promise<void> {
+    await loginToCms(this.session, creds);
+    this.signedIn = true;
+    this.lmsOpen = false;
+  }
+
+  /** Uses the CMS "Go To LMS" link to start an LMS session. */
+  async openLms(): Promise<void> {
+    this.requireSignedIn();
+    const res = await this.session.get(`${CMS_ORIGIN}${CMS_PATHS.goToLms}`);
+    const final = new URL(res.url);
+
+    if (final.origin === LMS_ORIGIN && final.pathname.toLowerCase().startsWith("/student/")) {
+      this.lmsOpen = true;
+      return;
+    }
+    if (final.origin === CMS_ORIGIN && isCmsLoginPage(res)) {
+      this.signedIn = false;
+      throw new PortalError("SESSION_EXPIRED", "CMS session expired before opening the LMS");
+    }
+    if (isSurveyPage(res)) {
+      throw new PortalError("SURVEY_LOCK", "Teacher surveys must be filled before the LMS opens");
+    }
+    throw new PortalError("LMS_HANDOFF_FAILED", "Go To LMS did not land on the LMS", {
+      finalUrl: redactUrl(res.url),
+      hops: res.chain.length,
+    });
+  }
+
+  async getLmsContext(): Promise<LmsPageContext> {
+    const res = await this.lmsGet(`${LMS_ORIGIN}${LMS_PATHS.assignments}`);
+    return parsePageContext(res.body);
+  }
+
+  getAssignments(semester: string, course: string): Promise<LmsAssignment[]> {
+    return this.lmsContent("assignments", semester, course).then((r) => parseAssignments(r.body));
+  }
+
+  getLectureNotes(semester: string, course: string): Promise<LmsLectureNote[]> {
+    return this.lmsContent("lectureNotes", semester, course).then((r) => parseLectureNotes(r.body));
+  }
+
+  getQuizzes(semester: string, course: string): Promise<LmsQuiz[]> {
+    return this.lmsContent("quizzes", semester, course).then((r) => parseQuizzes(r.body));
+  }
+
+  getAnnouncements(semester: string, course: string): Promise<LmsAnnouncement[]> {
+    return this.lmsContent("announcements", semester, course).then((r) => parseAnnouncements(r.body));
+  }
+
+  async getAttendance(): Promise<CmsAttendanceRow[]> {
+    const res = await this.cmsGet(CMS_PATHS.attendance);
+    return parseAttendance(res.body);
+  }
+
+  async getResults(): Promise<CmsResultRow[]> {
+    const res = await this.cmsGet(CMS_PATHS.results);
+    return parseResults(res.body);
+  }
+
+  // ---------- internals ----------
+
+  private requireSignedIn() {
+    if (!this.signedIn) throw new PortalError("SESSION_EXPIRED", "Not signed in");
+  }
+
+  private async cmsGet(path: string): Promise<PageResponse> {
+    this.requireSignedIn();
+    const res = await this.session.get(`${CMS_ORIGIN}${path}`);
+    if (isCmsLoginPage(res)) {
+      this.signedIn = false;
+      throw new PortalError("SESSION_EXPIRED", "CMS session expired", { path });
+    }
+    if (isSurveyPage(res)) throw new PortalError("SURVEY_LOCK", "Teacher surveys are blocking the CMS", { path });
+    return res;
+  }
+
+  private async lmsGet(url: string): Promise<PageResponse> {
+    if (!this.lmsOpen) throw new PortalError("SESSION_EXPIRED", "LMS is not open; call openLms() first");
+    const res = await this.session.get(url);
+    if (new URL(res.url).origin !== LMS_ORIGIN) {
+      this.lmsOpen = false;
+      throw new PortalError("SESSION_EXPIRED", "LMS session expired", { finalUrl: redactUrl(res.url) });
+    }
+    return res;
+  }
+
+  private async lmsContent(page: LmsContentPage, semester: string, course: string): Promise<PageResponse> {
+    // The encoded ids come straight from the LMS dropdowns and are already URL-safe.
+    if (!/^[A-Za-z0-9%+/=]+$/.test(semester) || !/^[A-Za-z0-9%+/=]+$/.test(course)) {
+      throw new PortalError("LAYOUT_CHANGED", "Unexpected semester or course id format");
+    }
+    return this.lmsGet(`${LMS_ORIGIN}${LMS_PATHS[page]}?s=${semester}&oc=${course}`);
+  }
+}
