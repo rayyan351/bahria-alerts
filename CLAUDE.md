@@ -72,11 +72,10 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 - ✅ Phase 0: portal-client, verified live (9 courses, 41 assignments, attendance, results).
 - ✅ Phase 1: built, with Neon Postgres and Resend. The first baseline stored 147 items, and the 24 h reminder emails arrived correctly.
 - ✅ **Running 24/7 as a Neon Function** (since 15 Nov 2026) in project `tiny-tooth-70891826` "BahriaAlerts" (org `org-restless-lab-09120267`, region `aws-ap-southeast-1`, branch `main` = `br-misty-mountain-azbxlcnf`). Triggers `checks-day` and `checks-night` are enabled. The first scheduled run (10:30 UTC) logged `Cycle ok`. The fresh DB got a silent baseline (147 items) from the laptop first.
-- The old project `billowing-mouse-28518830` (`aws-ap-southeast-2`) is no longer used. **Delete it only after the owner confirms.** The laptop `pnpm start` loop is no longer needed.
+- The old project `billowing-mouse-28518830` (`aws-ap-southeast-2`) was deleted on 15 Nov 2026, with the owner's OK. Don't run the laptop `pnpm start` loop alongside the function: it would check the portal twice and share the same DB.
 
 ## Next steps
 
-1. Delete the old Neon project `billowing-mouse-28518830` once the owner confirms.
-2. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures (the live probe already confirmed the parsers); verify the survey page URL.
-3. **Phase 2, the web app:** classmate sign-up (email magic link), per-course subscriptions, web push via an installable PWA (iOS only after "Add to Home Screen"), settings, unsubscribe and delete-my-data, landing page. **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** Likely stack: Next.js App Router + Tailwind + shadcn/ui on Vercel, sharing `packages/db`.
-4. Phase 4: personal alerts (attendance, results) for consenting classmates, with AES-256-GCM-encrypted stored credentials. In Phase 1 the only password is the owner's, in env.
+1. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures (the live probe already confirmed the parsers); verify the survey page URL.
+2. **Phase 2, the web app:** classmate sign-up (email magic link), per-course subscriptions, web push via an installable PWA (iOS only after "Add to Home Screen"), settings, unsubscribe and delete-my-data, landing page. **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** Likely stack: Next.js App Router + Tailwind + shadcn/ui on Vercel, sharing `packages/db`.
+3. Phase 4: personal alerts (attendance, results) for consenting classmates, with AES-256-GCM-encrypted stored credentials. In Phase 1 the only password is the owner's, in env.
