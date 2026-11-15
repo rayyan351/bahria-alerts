@@ -5,16 +5,49 @@ const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" 
 const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
 const createdAt = () => ts("created_at").notNull().defaultNow();
 
-/** People who receive alerts. */
+/** People who receive alerts. Deleting a user deletes everything below that belongs to them. */
 export const users = pgTable("users", {
   id: id(),
-  email: text("email").notNull().unique(),
+  /** Optional: students sign in with their CMS account, so an email is only needed for email alerts. */
+  email: text("email").unique(),
   name: text("name"),
-  /** Owner of the watcher account. Only the owner receives personal alerts (attendance, results). */
+  /** Runs the service: gets admin warnings about the checker itself. */
   isOwner: boolean("is_owner").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
 });
+
+/**
+ * A student's CMS account, used read-only to fetch their courses, attendance, results and
+ * submission state. Kept apart from `users` so the sealed password is never selected by accident.
+ */
+export const portalAccounts = pgTable(
+  "portal_accounts",
+  {
+    userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    /** Normalised: trimmed, upper case. */
+    enrollment: text("enrollment").notNull().unique(),
+    campusId: text("campus_id").notNull().default("2"),
+    /** Sealed with the vault public key (packages/vault). Null for the owner, whose password comes from env. */
+    sealedPassword: text("sealed_password"),
+    /** active | wrong_password (paused until they sign in again) | needs_signin (password can't be opened) */
+    status: text("status").notNull().default("active"),
+    /** Wrong-password answers in a row. At 2 the account pauses so the CMS never locks it. */
+    loginFailures: integer("login_failures").notNull().default(0),
+    /** Set while mandatory teacher surveys block this student's LMS. */
+    surveyLockedAt: ts("survey_locked_at"),
+    /** When this student's personal pages (attendance, results, submissions) are next due. */
+    nextCheckAt: ts("next_check_at").notNull().defaultNow(),
+    /** Last time their personal pages were all read successfully. Shown as "last checked". */
+    lastCheckedAt: ts("last_checked_at"),
+    lastSignInAt: ts("last_sign_in_at"),
+    /** Error code of the last check that went wrong, cleared by the next good one. */
+    lastErrorCode: text("last_error_code"),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("portal_accounts_next_check_idx").on(t.nextCheckAt)],
+);
 
 /** One course offering in one semester. `offeredCourseId` is shared by everyone in the section. */
 export const courses = pgTable(
@@ -29,6 +62,19 @@ export const courses = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("courses_semester_offering_uq").on(t.semesterCode, t.offeredCourseId)],
+);
+
+/** Which courses each student takes, as their own LMS shows it. Refreshed on each of their checks. */
+export const enrollments = pgTable(
+  "enrollments",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    /** The student turned off alerts for this course. */
+    muted: boolean("muted").notNull().default(false),
+    lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.courseId] }), index("enrollments_course_idx").on(t.courseId)],
 );
 
 /** When each (course, item type) was last read successfully. No row yet = the next read is the baseline. */
@@ -55,8 +101,6 @@ export const items = pgTable(
     deadlineAt: ts("deadline_at"),
     /** Class-shared fields only. Never personal data. */
     data: jsonb("data").$type<Record<string, unknown>>().notNull(),
-    /** Personal to the watcher account; used only to skip the owner's own reminders. */
-    ownerSubmitted: boolean("owner_submitted"),
     firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
     lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
     missingCount: integer("missing_count").notNull().default(0),
@@ -65,14 +109,28 @@ export const items = pgTable(
   (t) => [uniqueIndex("items_course_type_key_uq").on(t.courseId, t.type, t.key), index("items_deadline_idx").on(t.deadlineAt)],
 );
 
+/** One student's own state for one item, e.g. whether they submitted it. Personal: never class-wide. */
+export const itemStatus = pgTable(
+  "item_status",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+    submitted: boolean("submitted").notNull(),
+    checkedAt: ts("checked_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
+
 /** Something worth telling people about. Written in the same transaction as the item change behind it. */
 export const events = pgTable(
   "events",
   {
     id: id(),
     kind: text("kind").notNull(),
-    /** "class" or "owner". */
+    /** "class": everyone taking `courseId` (everyone, when no course). "personal": only `userId`. */
     audience: text("audience").notNull(),
+    /** Set for personal events (attendance, results, account problems). */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
     itemId: uuid("item_id").references(() => items.id, { onDelete: "cascade" }),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
@@ -80,7 +138,26 @@ export const events = pgTable(
     dedupeKey: text("dedupe_key").unique(),
     createdAt: createdAt(),
   },
-  (t) => [index("events_created_idx").on(t.createdAt)],
+  (t) => [index("events_created_idx").on(t.createdAt), index("events_user_idx").on(t.userId), index("events_course_idx").on(t.courseId)],
+);
+
+/** A browser or installed app that accepted push notifications. One person can have several. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** Shown in settings so people can tell their devices apart. */
+    deviceLabel: text("device_label"),
+    createdAt: createdAt(),
+    lastSuccessAt: ts("last_success_at"),
+    /** Failed sends in a row (not counting "gone", which deletes the row). */
+    failures: integer("failures").notNull().default(0),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
 );
 
 /** One event for one person on one channel. The unique key is what makes double-sending impossible. */

@@ -21,6 +21,8 @@ export default defineConfig({
         OWNER_NAME: optional("OWNER_NAME"),
         EMAIL_FROM: optional("EMAIL_FROM"),
         ATTENDANCE_WARN_BELOW: optional("ATTENDANCE_WARN_BELOW"),
+        // Opens classmates' stored passwords. Generate with: pnpm --filter @bahria-alerts/vault keygen
+        CREDENTIALS_PRIVATE_KEY: optional("CREDENTIALS_PRIVATE_KEY"),
       },
     },
   },

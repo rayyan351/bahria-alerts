@@ -1,5 +1,5 @@
 import { schema, type Db } from "@bahria-alerts/db";
-import { and, asc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lt } from "drizzle-orm";
 import type { Logger } from "../logger.js";
 import type { Mailer } from "./mailer.js";
 import { renderDigest, type RenderOptions } from "./render.js";
@@ -19,7 +19,7 @@ export async function flushDeliveries(db: Db, mailer: Mailer, opts: RenderOption
     .from(deliveries)
     .innerJoin(events, eq(deliveries.eventId, events.id))
     .innerJoin(users, eq(deliveries.userId, users.id))
-    .where(and(eq(deliveries.status, "pending"), eq(deliveries.channel, "email"), eq(users.active, true), lt(deliveries.attempts, MAX_ATTEMPTS)))
+    .where(and(eq(deliveries.status, "pending"), eq(deliveries.channel, "email"), eq(users.active, true), isNotNull(users.email), lt(deliveries.attempts, MAX_ATTEMPTS)))
     .orderBy(asc(events.createdAt));
 
   const expired = pending.filter((d) => d.kind.startsWith("reminder_") && typeof d.payload.deadline === "string" && new Date(d.payload.deadline) <= opts.now);
@@ -31,7 +31,7 @@ export async function flushDeliveries(db: Db, mailer: Mailer, opts: RenderOption
   const byEmail = new Map<string, typeof pending>();
   for (const d of pending) {
     if (expiredIds.has(d.deliveryId)) continue;
-    byEmail.set(d.email, [...(byEmail.get(d.email) ?? []), d]);
+    byEmail.set(d.email!, [...(byEmail.get(d.email!) ?? []), d]);
   }
 
   let sent = 0;

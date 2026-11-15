@@ -10,7 +10,7 @@ const obs = (over: Partial<ObservedItem> = {}): ObservedItem => ({
   type: "assignment", key: "1::lab 01#1", title: "Lab 01", matchHint: "1",
   deadlineAt: D("2026-11-20T23:55:00+05:00"),
   data: { number: "1", fileName: "lab01.docx", solutionFileName: null, extension: null },
-  ownerSubmitted: false, ...over,
+  viewerSubmitted: false, ...over,
 });
 
 const stored = (item: ObservedItem, over: Partial<StoredItem> = {}): StoredItem => ({

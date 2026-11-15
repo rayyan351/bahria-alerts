@@ -92,7 +92,12 @@ function describe(event: RenderableEvent, opts: RenderOptions): Line {
       return { icon: "🎓", label: "Result posted", course: s(p.courseTitle) || s(p.courseCode), headline: `Grade: ${s(p.grade)}`, detail: s(p.previousGrade) ? `Previously ${s(p.previousGrade)}` : null };
 
     case "survey_lock":
-      return { icon: "📋", label: "Teacher surveys are open", course: null, headline: "The LMS is locked until the surveys are filled on the CMS", detail: "Alerts for new assignments are paused until then." };
+      return { icon: "📋", label: "Teacher surveys are open", course: null, headline: "Your LMS is locked until you fill the teacher surveys on the CMS", detail: "Class alerts keep coming. Your own submission checks resume once the surveys are done." };
+
+    case "account_paused":
+      return p.reason === "wrong_password"
+        ? { icon: "🔑", label: "Your CMS password was rejected", course: null, headline: "Sign in to Bahria Alerts again to resume your personal alerts", detail: "We stopped trying after two attempts so your CMS account never gets locked. Class alerts keep coming." }
+        : { icon: "🔑", label: "Please sign in again", course: null, headline: "Sign in to Bahria Alerts again to resume your personal alerts", detail: "Class alerts keep coming." };
 
     default:
       return { icon: "ℹ️", label: "Update", course, headline: title || event.kind, detail: null };
@@ -100,7 +105,7 @@ function describe(event: RenderableEvent, opts: RenderOptions): Line {
 }
 
 /** Urgent things first: reminders, then deadline changes, then everything else in arrival order. */
-const PRIORITY: Record<string, number> = { reminder_3h: 0, reminder_24h: 1, survey_lock: 2, deadline_changed: 3, item_created: 4 };
+const PRIORITY: Record<string, number> = { reminder_3h: 0, reminder_24h: 1, account_paused: 2, survey_lock: 3, deadline_changed: 4, item_created: 5 };
 
 export function renderDigest(events: RenderableEvent[], opts: RenderOptions): { subject: string; text: string; html: string } {
   const sorted = [...events].sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9));

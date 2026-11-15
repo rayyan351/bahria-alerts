@@ -1,19 +1,18 @@
 import "./load-env.js";
 import { connect, schema } from "@bahria-alerts/db";
 import { count, desc, eq } from "drizzle-orm";
-import { STATE } from "./cycle.js";
 import { buildDeps, runExclusive } from "./deps.js";
 import { loadEnv } from "./env.js";
 import { consoleLogger as log } from "./logger.js";
 import { nextDelayMs } from "./schedule.js";
-import { setState } from "./store.js";
+import { updateAccount } from "./store.js";
 
 const USAGE = `Usage: pnpm <command>   (inside apps/worker)
 
   start        Check now, then keep checking on a schedule (every 30 min by day, 2 h overnight)
   once         Run a single check and exit
   status       Show the last runs and what is stored
-  resume       Clear the pause that follows repeated sign-in failures
+  resume       Clear the pause on your own account after repeated sign-in failures
   test-email   Send a test email to OWNER_EMAIL`;
 
 async function main() {
@@ -59,18 +58,20 @@ async function main() {
       }
       log.info("Stopped");
     } else if (command === "resume") {
-      await setState(db, STATE.paused, false, new Date());
-      await setState(db, STATE.loginFailures, 0, new Date());
-      console.log("✓ Checks resumed. The next run will try to sign in again.");
+      const now = new Date();
+      await updateAccount(db, owner.id, { status: "active", loginFailures: 0, lastErrorCode: null, nextCheckAt: now }, now);
+      console.log("✓ Your account is resumed. The next run will try to sign in again.");
     } else if (command === "test-email") {
-      await mailer.send({ to: owner.email, subject: "✅ Bahria Alerts test email", text: "If you can read this, email delivery works.", html: "<p>If you can read this, email delivery works.</p>" });
+      await mailer.send({ to: owner.email!, subject: "✅ Bahria Alerts test email", text: "If you can read this, email delivery works.", html: "<p>If you can read this, email delivery works.</p>" });
       console.log(`✓ Test email handed to ${env.RESEND_API_KEY ? "Resend" : "the console (no RESEND_API_KEY set)"} for ${owner.email}`);
     } else {
       const runs = await db.select().from(schema.checkRuns).orderBy(desc(schema.checkRuns.startedAt)).limit(5);
       const [items] = await db.select({ n: count() }).from(schema.items);
       const [pending] = await db.select({ n: count() }).from(schema.deliveries).where(eq(schema.deliveries.status, "pending"));
       const [sent] = await db.select({ n: count() }).from(schema.deliveries).where(eq(schema.deliveries.status, "sent"));
-      console.log(`Stored items: ${items!.n} · alerts sent: ${sent!.n} · waiting to send: ${pending!.n}\n\nLast runs:`);
+      const accounts = await db.select({ status: schema.portalAccounts.status, n: count() }).from(schema.portalAccounts).groupBy(schema.portalAccounts.status);
+      const accountLine = accounts.map((a) => `${a.n} ${a.status}`).join(", ") || "none";
+      console.log(`Accounts: ${accountLine} · stored items: ${items!.n} · alerts sent: ${sent!.n} · waiting to send: ${pending!.n}\n\nLast runs:`);
       for (const r of runs) console.log(`  ${r.startedAt.toISOString()}  ${r.status.padEnd(8)} ${r.errorCode ?? ""} ${JSON.stringify(r.stats ?? {})}`);
       if (runs.length === 0) console.log("  (none yet)");
     }

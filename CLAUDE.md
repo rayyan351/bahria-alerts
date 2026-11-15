@@ -18,16 +18,18 @@ Bahria Alerts checks them on a schedule and emails students when something chang
 ## Non-negotiable rules
 
 1. **Read-only.** The only form ever submitted is the CMS sign-in. Never automate the teacher-evaluation surveys or anything else. The owner asked once; we decided against it (fake evaluations of real teachers, and it would turn a read-only helper into something the university could call misuse). The tool only detects the survey lock and notifies.
-2. **Polite to the portal.** At least 1.2 s between requests, the login POST is never retried, and checks pause after 2 wrong-password answers.
+2. **Polite to the portal.** At least 1.2 s between requests (accounts are visited one at a time), the login POST is never retried, and each account pauses after 2 wrong-password answers.
 3. **No alerts from bad data.** A failed fetch sends nothing. A changed page layout throws `LAYOUT_CHANGED`, which stops that page only and emails the admin.
-4. **Privacy.** Personal fields (submission state, marks) live under `personal` on parsed rows and never reach class-wide alerts or shared DB rows. LMS download keys contain the viewer's student id: keep only the file name. No secrets in logs; use `redactUrl()`.
+4. **Privacy.** Personal fields (submission state, marks) live under `personal` on parsed rows and never reach class-wide alerts or shared DB rows. Submission state goes to `item_status`, per student. LMS download keys contain the viewer's student id: keep only the file name. No secrets in logs; use `redactUrl()`. Logs label accounts `owner` or `acct:<user id prefix>`, never by enrollment.
+6. **Passwords stay sealed.** Classmates' CMS passwords are sealed with the vault public key (`packages/vault`, X25519 + AES-256-GCM, bound to the enrollment). Only the checker holds `CREDENTIALS_PRIVATE_KEY`; the web app gets only the public key. A missing or unknown key is a config problem: never pause students for it.
 5. **Real portal HTML with personal data is never committed.** Fixtures must be scrubbed.
 
 ## Repo layout
 
 ```
 packages/portal-client   CMS sign-in, CMS→LMS SSO, parsers (assignments, lecture notes, quizzes, announcements, attendance, results)
-packages/core            pure rules: diff engine, reminders, attendance/result diffs, PKT formatting
+packages/core            pure rules: diff engine, reminders, attendance/result diffs, account planning (carriers, schedules), PKT formatting
+packages/vault           sealed-box encryption for stored CMS passwords, plus `keygen`
 packages/db              Drizzle schema + SQL migrations (Postgres)
 apps/worker              check cycle, store, email (Resend) digests, schedule, CLI, Neon Function entry (src/function.ts)
 neon.ts                  Neon config: `checker` function + day/night schedule triggers + function secrets
@@ -48,12 +50,13 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 125 tests, no network or DB server needed (PGlite + undici MockAgent)
+pnpm test           # 156 tests, no network or DB server needed (PGlite + undici MockAgent)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight
 pnpm test-email / pnpm resume / pnpm migrate
 pnpm probe          # (packages/portal-client) live read-only smoke test
+pnpm --filter @bahria-alerts/vault keygen   # new vault key pair (private → worker env, public → web app)
 neon deploy --env apps/worker/.env   # deploy the function, its secrets and triggers (see note below)
 neon logs query --branch main --source function --since 1h   # function logs (CLI 9.5 has no `neon functions logs`)
 neon triggers list
@@ -73,9 +76,24 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 - ✅ Phase 1: built, with Neon Postgres and Resend. The first baseline stored 147 items, and the 24 h reminder emails arrived correctly.
 - ✅ **Running 24/7 as a Neon Function** (since 15 Nov 2026) in project `tiny-tooth-70891826` "BahriaAlerts" (org `org-restless-lab-09120267`, region `aws-ap-southeast-1`, branch `main` = `br-misty-mountain-azbxlcnf`). Triggers `checks-day` and `checks-night` are enabled. The first scheduled run (10:30 UTC) logged `Cycle ok`. The fresh DB got a silent baseline (147 items) from the laptop first.
 - The old project `billowing-mouse-28518830` (`aws-ap-southeast-2`) was deleted on 15 Nov 2026, with the owner's OK. Don't run the laptop `pnpm start` loop alongside the function: it would check the portal twice and share the same DB.
+- A normal check reads 11 pages (attendance, results, 9 assignment pages). Lecture notes, quizzes and announcements are re-read only every 6 h / 24 h, which is why the first baseline read 38.
+- 🔨 **Phase 2 step 1 built on branch `feat/student-accounts`** (worker side of per-student accounts, see below). Tested on a Neon branch copy of production (migration + one live check: ok). **Not deployed yet.**
+
+## Phase 2 decisions (15 Nov 2026)
+
+- **No domain yet (no budget).** Classmates get **web push** plus an in-app alerts page; email stays owner-only (`onboarding@resend.dev` only delivers to the Resend account owner). Add email for classmates later with a domain (the GitHub Student Pack may give one free).
+- **Sign-in = the student's CMS login (option A).** Enrollment + CMS password, checked live against the CMS, then sealed and stored. Signing in again = updating the password. Sessions are our own signed, httpOnly cookies. No email needed.
+- **Per-student accounts (Phase 4 moved forward).** Every student, the owner included, has a `portal_accounts` row. Each check:
+  - picks the fewest **carriers** that cover every known course (owner first) to read class pages for everyone, with stand-ins when a carrier fails; survey-locked students only carry courses nobody else takes (`packages/core/src/accounts.ts`);
+  - visits each student's **personal pages** (attendance, results) every 2 h by day / 4 h at night, and **every check while one of their assignments is due within 4 h**, so reminders skip people who just submitted;
+  - learns each student's courses from their own LMS (`enrollments`), so class alerts go to everyone in the course, any section. Students can mute a course.
+- The owner's password comes from env (`BAHRIA_PASSWORD`); `pnpm resume` un-pauses the owner's account. Classmates un-pause by signing in again on the web app.
+- `deliveries` get a `push` row per user with a subscription. **The push sender isn't built yet** (no subscriptions can exist until the web app does).
 
 ## Next steps
 
-1. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures (the live probe already confirmed the parsers); verify the survey page URL.
-2. **Phase 2, the web app:** classmate sign-up (email magic link), per-course subscriptions, web push via an installable PWA (iOS only after "Add to Home Screen"), settings, unsubscribe and delete-my-data, landing page. **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** Likely stack: Next.js App Router + Tailwind + shadcn/ui on Vercel, sharing `packages/db`.
-3. Phase 4: personal alerts (attendance, results) for consenting classmates, with AES-256-GCM-encrypted stored credentials. In Phase 1 the only password is the owner's, in env.
+1. **Deploy step 1:** `pnpm migrate` (migration 0001 drops `items.owner_submitted` after moving it to `item_status`, so the old function code breaks on it), then straight away `neon deploy` (see the deploy note). Do it just after a :00/:30 trigger. Then generate vault keys and add `CREDENTIALS_PRIVATE_KEY` to `apps/worker/.env`.
+2. **Push sender in the worker** (`web-push`, VAPID keys, one grouped notification per person per check, delete subscriptions on 404/410).
+3. **Web app backend:** Next.js on Vercel (free `*.vercel.app`), sharing `packages/db` and `packages/vault` (public key only). CMS sign-in with rate limiting (each attempt is a real CMS login: at most 3 per enrollment per 15 min), sessions, push subscribe, status ("last checked"), mute courses, delete-my-data.
+4. **UI screens.** **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** iPhone needs "Add to Home Screen" before push.
+5. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.

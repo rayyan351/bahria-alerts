@@ -17,6 +17,7 @@
     "@bahria-alerts/core": "workspace:*",
     "@bahria-alerts/db": "workspace:*",
     "@bahria-alerts/portal-client": "workspace:*",
+    "@bahria-alerts/vault": "workspace:*",
     "@neon/functions": "^0.11.0",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",

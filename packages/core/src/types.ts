@@ -11,10 +11,11 @@ export type EventKind =
   | "reminder_3h"
   | "attendance_marked"
   | "result_posted"
-  | "survey_lock";
+  | "survey_lock"
+  | "account_paused";
 
-/** Who may receive an event. "owner" events hold personal data of the watcher account. */
-export type Audience = "class" | "owner";
+/** Who may receive an event. "personal" events hold one student's own data and go only to them. */
+export type Audience = "class" | "personal";
 
 /** An item as just read from the LMS, reduced to what the whole class shares. */
 export interface ObservedItem {
@@ -28,8 +29,8 @@ export interface ObservedItem {
   deadlineAt: Date | null;
   /** Type-specific shared fields. Must never contain personal data. */
   data: Record<string, unknown>;
-  /** Personal to the watcher account. Only used to skip the owner's own reminders. */
-  ownerSubmitted: boolean | null;
+  /** Personal to the account that read the page: did THEY submit it. Stored per student, never class-wide. */
+  viewerSubmitted: boolean | null;
 }
 
 /** An item as we last saved it. */

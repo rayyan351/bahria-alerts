@@ -12,6 +12,11 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("Bahria Alerts <onboarding@resend.dev>"),
   ATTENDANCE_WARN_BELOW: z.coerce.number().min(0).max(100).default(75),
+  /**
+   * Vault private key(s) that open classmates' stored passwords (pnpm --filter @bahria-alerts/vault keygen).
+   * Comma-separated during a key rotation. Not needed while the owner is the only account.
+   */
+  CREDENTIALS_PRIVATE_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;

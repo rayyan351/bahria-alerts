@@ -16,8 +16,9 @@ export async function buildDeps(env: Env, handle: DbHandle, log: Logger): Promis
   return {
     db: handle.db,
     createPortal: () => new BahriaPortalClient(),
-    credentials: { enrollment: env.BAHRIA_ENROLLMENT, password: env.BAHRIA_PASSWORD, campusId: env.BAHRIA_CAMPUS_ID },
-    owner: await ensureOwner(handle.db, env.OWNER_EMAIL, env.OWNER_NAME),
+    owner: await ensureOwner(handle.db, { email: env.OWNER_EMAIL, name: env.OWNER_NAME, enrollment: env.BAHRIA_ENROLLMENT, campusId: env.BAHRIA_CAMPUS_ID }, new Date()),
+    ownerPassword: env.BAHRIA_PASSWORD,
+    vaultKeys: (env.CREDENTIALS_PRIVATE_KEY ?? "").split(",").map((k) => k.trim()).filter(Boolean),
     mailer: env.RESEND_API_KEY ? new ResendMailer(env.RESEND_API_KEY, env.EMAIL_FROM) : new ConsoleMailer(),
     log,
     now: () => new Date(),

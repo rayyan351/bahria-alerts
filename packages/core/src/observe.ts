@@ -4,7 +4,7 @@ import type { ObservedItem } from "./types.js";
 /*
  * Turns parsed LMS rows into ObservedItems. This is the privacy boundary:
  * anything under `personal` on the parsed row is dropped here, except `submitted`,
- * which is kept apart in `ownerSubmitted`.
+ * which is kept apart in `viewerSubmitted` and stored per student (item_status).
  */
 
 const date = (iso: string | undefined | null) => (iso ? new Date(iso) : null);
@@ -22,7 +22,7 @@ export const observeAssignment = (a: LmsAssignment): ObservedItem => ({
     originalDeadline: a.originalDeadline?.iso ?? null,
     extension: a.extension,
   },
-  ownerSubmitted: a.personal.submitted,
+  viewerSubmitted: a.personal.submitted,
 });
 
 export const observeLectureNote = (n: LmsLectureNote): ObservedItem => ({
@@ -32,7 +32,7 @@ export const observeLectureNote = (n: LmsLectureNote): ObservedItem => ({
   matchHint: n.week || null,
   deadlineAt: null,
   data: { week: n.week, fileNames: n.fileNames, videoLinks: n.videoLinks },
-  ownerSubmitted: null,
+  viewerSubmitted: null,
 });
 
 export const observeQuiz = (q: LmsQuiz): ObservedItem => ({
@@ -42,7 +42,7 @@ export const observeQuiz = (q: LmsQuiz): ObservedItem => ({
   matchHint: q.number || null,
   deadlineAt: null,
   data: { number: q.number, quizFileName: q.quizFileName, solutionFileName: q.solutionFileName },
-  ownerSubmitted: null,
+  viewerSubmitted: null,
 });
 
 export const observeAnnouncement = (a: LmsAnnouncement): ObservedItem => ({
@@ -52,5 +52,5 @@ export const observeAnnouncement = (a: LmsAnnouncement): ObservedItem => ({
   matchHint: null,
   deadlineAt: null,
   data: { body: a.body, postedAt: a.postedAt?.iso ?? null, postedRaw: a.postedRaw },
-  ownerSubmitted: null,
+  viewerSubmitted: null,
 });

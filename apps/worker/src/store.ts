@@ -1,12 +1,24 @@
-import type { Audience, DiffResult, EventKind, ItemType, StoredItem } from "@bahria-alerts/core";
+import type { AccountStatus, Audience, DiffResult, EventKind, ItemType, ObservedItem, PlanAccount, StoredItem } from "@bahria-alerts/core";
+import { CRUNCH_WINDOW_MS } from "@bahria-alerts/core";
 import { schema, type Db, type Tx } from "@bahria-alerts/db";
-import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
 
-const { appState, courseChecks, courses, deliveries, events, items, users } = schema;
+const { appState, courseChecks, courses, deliveries, enrollments, events, items, itemStatus, portalAccounts, pushSubscriptions, users } = schema;
 
 type Conn = Db | Tx;
 export type Course = typeof courses.$inferSelect;
 export type User = typeof users.$inferSelect;
+
+/** Everything the cycle needs about one account. The sealed password stays sealed until sign-in. */
+export interface Account extends PlanAccount {
+  enrollment: string;
+  campusId: string;
+  sealedPassword: string | null;
+  loginFailures: number;
+  surveyLockedAt: Date | null;
+}
+
+export const normaliseEnrollment = (e: string) => e.trim().toUpperCase();
 
 // ---------- state ----------
 
@@ -22,21 +34,81 @@ export async function setState(db: Conn, key: string, value: unknown, now: Date)
     .onConflictDoUpdate({ target: appState.key, set: { value, updatedAt: now } });
 }
 
-// ---------- users ----------
+// ---------- users and accounts ----------
 
-/** Makes sure the owner exists and is the only owner. */
-export async function ensureOwner(db: Conn, email: string, name: string | undefined): Promise<User> {
-  const normalised = email.trim().toLowerCase();
-  await db.update(users).set({ isOwner: false }).where(and(eq(users.isOwner, true), sql`${users.email} <> ${normalised}`));
-  const [row] = await db
-    .insert(users)
-    .values({ email: normalised, name: name ?? null, isOwner: true })
-    .onConflictDoUpdate({ target: users.email, set: { isOwner: true, active: true } })
-    .returning();
-  return row!;
+export interface OwnerSettings {
+  email: string;
+  name?: string | undefined;
+  enrollment: string;
+  campusId?: string | undefined;
 }
 
-// ---------- courses ----------
+/**
+ * Makes sure the owner exists, is the only owner, and has a portal account for the enrollment in env.
+ * The owner's password comes from env, so their account row holds no sealed password unless they
+ * also signed in through the web app.
+ */
+export async function ensureOwner(db: Conn, o: OwnerSettings, now: Date): Promise<User> {
+  const email = o.email.trim().toLowerCase();
+  const enrollment = normaliseEnrollment(o.enrollment);
+
+  // If the owner already signed up through the web app, that user becomes the owner.
+  const [byEnrollment] = await db.select({ userId: portalAccounts.userId }).from(portalAccounts).where(eq(portalAccounts.enrollment, enrollment));
+  let owner: User;
+  if (byEnrollment) {
+    const [row] = await db.update(users).set({ isOwner: true, active: true, email: sql`coalesce(${users.email}, ${email})` }).where(eq(users.id, byEnrollment.userId)).returning();
+    owner = row!;
+  } else {
+    const [row] = await db
+      .insert(users)
+      .values({ email, name: o.name ?? null, isOwner: true })
+      .onConflictDoUpdate({ target: users.email, set: { isOwner: true, active: true } })
+      .returning();
+    owner = row!;
+  }
+  await db.update(users).set({ isOwner: false }).where(and(eq(users.isOwner, true), sql`${users.id} <> ${owner.id}`));
+  await db
+    .insert(portalAccounts)
+    .values({ userId: owner.id, enrollment, campusId: o.campusId ?? "2", nextCheckAt: now })
+    .onConflictDoUpdate({ target: portalAccounts.userId, set: { enrollment, campusId: o.campusId ?? "2" } });
+  return owner;
+}
+
+/** Every active user's account, with what the planner needs. */
+export async function loadAccounts(db: Conn, now: Date): Promise<Account[]> {
+  const rows = await db
+    .select({
+      userId: portalAccounts.userId, isOwner: users.isOwner, enrollment: portalAccounts.enrollment, campusId: portalAccounts.campusId,
+      sealedPassword: portalAccounts.sealedPassword, status: portalAccounts.status, loginFailures: portalAccounts.loginFailures,
+      surveyLockedAt: portalAccounts.surveyLockedAt, nextCheckAt: portalAccounts.nextCheckAt, lastCheckedAt: portalAccounts.lastCheckedAt,
+      lastSignInAt: portalAccounts.lastSignInAt,
+    })
+    .from(portalAccounts)
+    .innerJoin(users, eq(users.id, portalAccounts.userId))
+    .where(eq(users.active, true));
+
+  const enrolled = await db.select({ userId: enrollments.userId, courseId: enrollments.courseId }).from(enrollments);
+  const coursesOf = new Map<string, string[]>();
+  for (const e of enrolled) coursesOf.set(e.userId, [...(coursesOf.get(e.userId) ?? []), e.courseId]);
+
+  // Courses with an open assignment due soon: their students are checked every cycle.
+  const soon = await db
+    .selectDistinct({ courseId: items.courseId })
+    .from(items)
+    .where(and(eq(items.type, "assignment"), isNull(items.removedAt), gt(items.deadlineAt, now), lte(items.deadlineAt, new Date(now.getTime() + CRUNCH_WINDOW_MS))));
+  const crunchCourses = new Set(soon.map((s) => s.courseId));
+
+  return rows.map((r) => {
+    const courseIds = coursesOf.get(r.userId) ?? [];
+    return { ...r, status: r.status as AccountStatus, surveyLocked: r.surveyLockedAt !== null, courseIds, crunch: courseIds.some((c) => crunchCourses.has(c)) };
+  });
+}
+
+export async function updateAccount(db: Conn, userId: string, set: Partial<typeof portalAccounts.$inferInsert>, now: Date): Promise<void> {
+  await db.update(portalAccounts).set({ ...set, updatedAt: now }).where(eq(portalAccounts.userId, userId));
+}
+
+// ---------- courses and enrollments ----------
 
 export async function upsertCourse(
   db: Conn,
@@ -53,9 +125,30 @@ export async function upsertCourse(
   return row!;
 }
 
+/** Makes the student's enrollments exactly the courses their LMS lists now. Keeps their mute choices. */
+export async function saveEnrollments(db: Conn, userId: string, courseIds: string[], now: Date): Promise<void> {
+  if (courseIds.length > 0) {
+    await db
+      .insert(enrollments)
+      .values(courseIds.map((courseId) => ({ userId, courseId, lastSeenAt: now })))
+      .onConflictDoUpdate({ target: [enrollments.userId, enrollments.courseId], set: { lastSeenAt: now } });
+  }
+  await db.delete(enrollments).where(and(eq(enrollments.userId, userId), courseIds.length > 0 ? notInArray(enrollments.courseId, courseIds) : sql`true`));
+}
+
 export async function getLastCheck(db: Conn, courseId: string, type: ItemType): Promise<Date | null> {
   const [row] = await db.select().from(courseChecks).where(and(eq(courseChecks.courseId, courseId), eq(courseChecks.type, type)));
   return row?.lastSuccessAt ?? null;
+}
+
+/** Courses (of these) that have an open assignment due within `windowMs`. */
+export async function coursesWithDeadlineWithin(db: Conn, courseIds: string[], now: Date, windowMs: number): Promise<Set<string>> {
+  if (courseIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ courseId: items.courseId })
+    .from(items)
+    .where(and(inArray(items.courseId, courseIds), eq(items.type, "assignment"), isNull(items.removedAt), gt(items.deadlineAt, now), lte(items.deadlineAt, new Date(now.getTime() + windowMs))));
+  return new Set(rows.map((r) => r.courseId));
 }
 
 // ---------- events and deliveries ----------
@@ -63,30 +156,59 @@ export async function getLastCheck(db: Conn, courseId: string, type: ItemType): 
 interface NewEvent {
   kind: EventKind;
   audience: Audience;
+  /** Required for personal events. */
+  userId?: string | null;
   courseId?: string | null;
   itemId?: string | null;
   payload: Record<string, unknown>;
   dedupeKey?: string | null;
 }
 
+/** Who gets an event: the student for personal ones; everyone taking the course (and not muting it) for class ones. */
+async function recipientsOf(tx: Conn, e: NewEvent): Promise<string[]> {
+  if (e.audience === "personal") {
+    if (!e.userId) throw new Error("A personal event needs a userId");
+    const rows = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, e.userId), eq(users.active, true)));
+    return rows.map((r) => r.id);
+  }
+  if (!e.courseId) {
+    const rows = await tx.select({ id: users.id }).from(users).where(eq(users.active, true));
+    return rows.map((r) => r.id);
+  }
+  const rows = await tx
+    .select({ id: users.id })
+    .from(enrollments)
+    .innerJoin(users, eq(users.id, enrollments.userId))
+    .where(and(eq(enrollments.courseId, e.courseId), eq(enrollments.muted, false), eq(users.active, true)));
+  return rows.map((r) => r.id);
+}
+
 /**
- * Stores an event and one pending delivery per person who should get it.
- * Returns false if an event with the same dedupe key already exists (nothing is written then).
+ * Stores an event and one pending delivery per person and channel (email if they gave an address,
+ * push if they have a device subscribed). Returns false if an event with the same dedupe key already
+ * exists (nothing is written then). People with no channel still see the event in the web app.
  */
 export async function recordEvent(tx: Conn, e: NewEvent, opts: { skipUserIds?: string[] } = {}): Promise<boolean> {
   const [row] = await tx
     .insert(events)
-    .values({ kind: e.kind, audience: e.audience, courseId: e.courseId ?? null, itemId: e.itemId ?? null, payload: e.payload, dedupeKey: e.dedupeKey ?? null })
+    .values({
+      kind: e.kind, audience: e.audience, userId: e.audience === "personal" ? (e.userId ?? null) : null,
+      courseId: e.courseId ?? null, itemId: e.itemId ?? null, payload: e.payload, dedupeKey: e.dedupeKey ?? null,
+    })
     .onConflictDoNothing({ target: events.dedupeKey })
     .returning({ id: events.id });
   if (!row) return false;
 
-  const recipients = await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(e.audience === "owner" ? and(eq(users.active, true), eq(users.isOwner, true)) : eq(users.active, true));
   const skip = new Set(opts.skipUserIds ?? []);
-  const rows = recipients.filter((u) => !skip.has(u.id)).map((u) => ({ eventId: row.id, userId: u.id, channel: "email" }));
+  const ids = (await recipientsOf(tx, e)).filter((id) => !skip.has(id));
+  if (ids.length === 0) return true;
+
+  const withEmail = await tx.select({ id: users.id }).from(users).where(and(inArray(users.id, ids), isNotNull(users.email)));
+  const withPush = await tx.selectDistinct({ id: pushSubscriptions.userId }).from(pushSubscriptions).where(inArray(pushSubscriptions.userId, ids));
+  const rows = [
+    ...withEmail.map((u) => ({ eventId: row.id, userId: u.id, channel: "email" })),
+    ...withPush.map((u) => ({ eventId: row.id, userId: u.id, channel: "push" })),
+  ];
   if (rows.length > 0) await tx.insert(deliveries).values(rows).onConflictDoNothing();
   return true;
 }
@@ -113,10 +235,7 @@ export async function applyDiff(tx: Conn, course: Course, type: ItemType, stored
   for (const { id, item } of diff.updates) {
     await tx
       .update(items)
-      .set({
-        key: item.key, title: item.title, matchHint: item.matchHint, deadlineAt: item.deadlineAt, data: item.data,
-        ownerSubmitted: item.ownerSubmitted, lastSeenAt: now, missingCount: 0, removedAt: null,
-      })
+      .set({ key: item.key, title: item.title, matchHint: item.matchHint, deadlineAt: item.deadlineAt, data: item.data, lastSeenAt: now, missingCount: 0, removedAt: null })
       .where(eq(items.id, id));
     idByKey.set(item.key, id);
   }
@@ -127,7 +246,7 @@ export async function applyDiff(tx: Conn, course: Course, type: ItemType, stored
       .values(
         diff.inserts.map((item) => ({
           courseId: course.id, type, key: item.key, title: item.title, matchHint: item.matchHint, deadlineAt: item.deadlineAt,
-          data: item.data, ownerSubmitted: item.ownerSubmitted, firstSeenAt: now, lastSeenAt: now,
+          data: item.data, firstSeenAt: now, lastSeenAt: now,
         })),
       )
       .returning({ id: items.id, key: items.key });
@@ -150,10 +269,33 @@ export async function applyDiff(tx: Conn, course: Course, type: ItemType, stored
     .onConflictDoUpdate({ target: [courseChecks.courseId, courseChecks.type], set: { lastSuccessAt: now } });
 }
 
+/**
+ * Saves whether one student submitted each assignment, as their own LMS page shows it.
+ * Rows that don't match a stored item (not yet seen by the carrier) are skipped.
+ */
+export async function saveItemStatus(db: Conn, userId: string, courseId: string, observed: ObservedItem[], now: Date): Promise<void> {
+  const known = await db.select({ id: items.id, key: items.key }).from(items).where(and(eq(items.courseId, courseId), eq(items.type, "assignment")));
+  const idByKey = new Map(known.map((k) => [k.key, k.id]));
+  const rows = observed
+    .filter((o) => o.type === "assignment" && o.viewerSubmitted !== null && idByKey.has(o.key))
+    .map((o) => ({ userId, itemId: idByKey.get(o.key)!, submitted: o.viewerSubmitted!, checkedAt: now }));
+  if (rows.length === 0) return;
+  await db
+    .insert(itemStatus)
+    .values(rows)
+    .onConflictDoUpdate({ target: [itemStatus.userId, itemStatus.itemId], set: { submitted: sql`excluded.submitted`, checkedAt: now } });
+}
+
+/** Students who have submitted this item, so reminders skip them. */
+export async function submittedBy(db: Conn, itemId: string): Promise<string[]> {
+  const rows = await db.select({ userId: itemStatus.userId }).from(itemStatus).where(and(eq(itemStatus.itemId, itemId), eq(itemStatus.submitted, true)));
+  return rows.map((r) => r.userId);
+}
+
 /** Open assignments whose deadline falls inside the reminder window. */
 export async function loadReminderCandidates(db: Conn, now: Date, windowMs: number) {
   return db
-    .select({ id: items.id, title: items.title, deadlineAt: items.deadlineAt, firstSeenAt: items.firstSeenAt, ownerSubmitted: items.ownerSubmitted, courseId: items.courseId, courseTitle: courses.title })
+    .select({ id: items.id, title: items.title, deadlineAt: items.deadlineAt, firstSeenAt: items.firstSeenAt, courseId: items.courseId, courseTitle: courses.title })
     .from(items)
     .innerJoin(courses, eq(items.courseId, courses.id))
     .where(and(eq(items.type, "assignment"), isNull(items.removedAt), gt(items.deadlineAt, now), lte(items.deadlineAt, new Date(now.getTime() + windowMs))));
