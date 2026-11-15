@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./load-env.js";
 import { connect, schema } from "@bahria-alerts/db";
 import { BahriaPortalClient } from "@bahria-alerts/portal-client";
 import { count, desc, eq } from "drizzle-orm";
@@ -25,7 +25,7 @@ async function main() {
   }
 
   const env = loadEnv();
-  const handle = connect(env.DATABASE_URL);
+  const handle = connect(env.DATABASE_URL, { migrationUrl: env.DATABASE_URL_UNPOOLED });
   await handle.migrate();
   const { db } = handle;
   const owner = await ensureOwner(db, env.OWNER_EMAIL, env.OWNER_NAME);

@@ -24,11 +24,23 @@ pnpm test          # 120 tests, no network or database server needed
 pnpm typecheck
 ```
 
+### Database (Neon)
+
+The repo is linked to a Neon project through `neon.ts` and `.neon`.
+
+```bash
+npm i -g neon@latest
+neon login               # once, opens your browser
+neon deploy              # in the repo root: writes DATABASE_URL and DATABASE_URL_UNPOOLED to .env.local
+```
+
+The worker uses node-postgres over the pooled URL for queries and the direct URL for migrations.
+
 ### Run the checker
 
 ```bash
 cd apps/worker
-cp .env.example .env     # fill in DATABASE_URL, your CMS login and OWNER_EMAIL
+cp .env.example .env     # fill in your CMS login and OWNER_EMAIL
 pnpm once                # one check. The first run saves everything and sends nothing
 pnpm status              # what is stored, and the last runs
 pnpm start               # keep checking: every 30 min by day, every 2 h overnight

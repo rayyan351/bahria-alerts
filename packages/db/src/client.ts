@@ -18,13 +18,30 @@ export interface DbHandle {
   close(): Promise<void>;
 }
 
-export function connect(databaseUrl: string): DbHandle {
-  const needsSsl = !/localhost|127\.0\.0\.1/.test(databaseUrl) && !/sslmode=disable/.test(databaseUrl);
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 3, ...(needsSsl ? { ssl: true } : {}) });
+const poolFor = (url: string, max: number) => {
+  const needsSsl = !/localhost|127\.0\.0\.1/.test(url) && !/sslmode=disable/.test(url);
+  return new pg.Pool({ connectionString: url, max, ...(needsSsl ? { ssl: true } : {}) });
+};
+
+/**
+ * `databaseUrl` carries normal query traffic (on Neon: the pooled "-pooler" URL).
+ * `migrationUrl` is used only for schema migrations, which need a direct connection
+ * (on Neon: DATABASE_URL_UNPOOLED). When omitted, migrations run over `databaseUrl`.
+ */
+export function connect(databaseUrl: string, opts: { migrationUrl?: string | undefined } = {}): DbHandle {
+  const pool = poolFor(databaseUrl, 3);
   const db = drizzle(pool, { schema });
   return {
     db: db as unknown as Db,
-    migrate: () => migrate(db, { migrationsFolder: MIGRATIONS_FOLDER }),
+    migrate: async () => {
+      if (!opts.migrationUrl || opts.migrationUrl === databaseUrl) return migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+      const direct = poolFor(opts.migrationUrl, 1);
+      try {
+        await migrate(drizzle(direct, { schema }), { migrationsFolder: MIGRATIONS_FOLDER });
+      } finally {
+        await direct.end();
+      }
+    },
     close: () => pool.end(),
   };
 }

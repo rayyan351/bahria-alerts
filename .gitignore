@@ -8,3 +8,4 @@ coverage/
 # Raw portal captures contain personal data. Never commit them.
 captures/
 *.raw.html
+.neon

@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
+  /** Direct (non-pooled) connection, used only for migrations. Neon provides it. */
+  DATABASE_URL_UNPOOLED: z.string().min(1).optional(),
   BAHRIA_ENROLLMENT: z.string().min(1),
   BAHRIA_PASSWORD: z.string().min(1),
   BAHRIA_CAMPUS_ID: z.string().default("2"),
