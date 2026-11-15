@@ -1,0 +1,19 @@
+{
+  "name": "@bahria-alerts/vault",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sealed-box encryption for stored portal passwords. Anyone with the public key can seal; only the private key opens.",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "keygen": "tsx scripts/keygen.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.0"
+  }
+}
