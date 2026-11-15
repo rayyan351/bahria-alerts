@@ -6,6 +6,7 @@ import type { Env } from "./env.js";
 import { acquireLease, releaseLease } from "./lease.js";
 import type { Logger } from "./logger.js";
 import { ConsoleMailer, ResendMailer } from "./notifier/mailer.js";
+import { WebPusher } from "./notifier/pusher.js";
 import { ensureOwner } from "./store.js";
 
 /** A check must finish well inside this. Neon Functions allow 15 minutes; a normal check takes about a minute. */
@@ -20,6 +21,10 @@ export async function buildDeps(env: Env, handle: DbHandle, log: Logger): Promis
     ownerPassword: env.BAHRIA_PASSWORD,
     vaultKeys: (env.CREDENTIALS_PRIVATE_KEY ?? "").split(",").map((k) => k.trim()).filter(Boolean),
     mailer: env.RESEND_API_KEY ? new ResendMailer(env.RESEND_API_KEY, env.EMAIL_FROM) : new ConsoleMailer(),
+    pusher:
+      env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+        ? new WebPusher({ publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT ?? `mailto:${env.OWNER_EMAIL}` })
+        : undefined,
     log,
     now: () => new Date(),
     attendanceWarnBelow: env.ATTENDANCE_WARN_BELOW,

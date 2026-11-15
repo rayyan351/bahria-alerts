@@ -23,6 +23,10 @@ export default defineConfig({
         ATTENDANCE_WARN_BELOW: optional("ATTENDANCE_WARN_BELOW"),
         // Opens classmates' stored passwords. Generate with: pnpm --filter @bahria-alerts/vault keygen
         CREDENTIALS_PRIVATE_KEY: optional("CREDENTIALS_PRIVATE_KEY"),
+        // Web push. Generate with: pnpm --filter @bahria-alerts/worker vapid-keys
+        VAPID_PUBLIC_KEY: optional("VAPID_PUBLIC_KEY"),
+        VAPID_PRIVATE_KEY: optional("VAPID_PRIVATE_KEY"),
+        VAPID_SUBJECT: optional("VAPID_SUBJECT"),
       },
     },
   },

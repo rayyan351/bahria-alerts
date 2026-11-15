@@ -11,7 +11,8 @@
     "once": "tsx src/index.ts once",
     "status": "tsx src/index.ts status",
     "resume": "tsx src/index.ts resume",
-    "test-email": "tsx src/index.ts test-email"
+    "test-email": "tsx src/index.ts test-email",
+    "vapid-keys": "tsx scripts/vapid-keys.ts"
   },
   "dependencies": {
     "@bahria-alerts/core": "workspace:*",
@@ -22,11 +23,13 @@
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "tsx": "^4.23.15",
+    "web-push": "3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",
     "@types/node": "^22.10.0",
+    "@types/web-push": "3.6.4",
     "typescript": "^5.9.0",
     "vitest": "^5.1.0"
   }

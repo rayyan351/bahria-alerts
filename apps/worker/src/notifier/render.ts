@@ -107,9 +107,47 @@ function describe(event: RenderableEvent, opts: RenderOptions): Line {
 /** Urgent things first: reminders, then deadline changes, then everything else in arrival order. */
 const PRIORITY: Record<string, number> = { reminder_3h: 0, reminder_24h: 1, account_paused: 2, survey_lock: 3, deadline_changed: 4, item_created: 5 };
 
+const describeAll = (events: RenderableEvent[], opts: RenderOptions) =>
+  [...events].sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9)).map((e) => describe(e, opts));
+
+const clip = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+
+/** Where a tap on a notification opens, relative to the web app. */
+export const ALERTS_PATH = "/alerts";
+
+export interface PushNotice {
+  title: string;
+  body: string;
+  url: string;
+  /** Seconds a push service keeps trying an offline phone. A reminder is useless after its deadline. */
+  ttlSeconds: number;
+  urgency: "normal" | "high";
+}
+
+/** One short notification for everything a person gets in one check. Plain text: no HTML in notifications. */
+export function renderPush(events: RenderableEvent[], opts: RenderOptions): PushNotice {
+  const lines = describeAll(events, opts);
+  const first = lines[0]!;
+  const where = (l: Line) => (l.course ? `${l.course}: ` : "");
+
+  let title: string;
+  let body: string;
+  if (lines.length === 1) {
+    title = `${first.icon} ${first.label}`;
+    body = `${where(first)}${first.headline}${first.detail ? `\n${first.detail}` : ""}`;
+  } else {
+    title = `${first.icon} ${first.label} (+${lines.length - 1} more)`;
+    const shown = lines.slice(0, 4).map((l) => `${l.icon} ${where(l)}${l.headline}`);
+    body = [...shown, ...(lines.length > 4 ? [`…and ${lines.length - 4} more`] : [])].join("\n");
+  }
+
+  const urgent = events.some((e) => e.kind === "reminder_3h");
+  const reminder = urgent || events.some((e) => e.kind === "reminder_24h");
+  return { title: clip(title, 100), body: clip(body, 500), url: ALERTS_PATH, ttlSeconds: reminder ? 3 * 3600 : 24 * 3600, urgency: urgent ? "high" : "normal" };
+}
+
 export function renderDigest(events: RenderableEvent[], opts: RenderOptions): { subject: string; text: string; html: string } {
-  const sorted = [...events].sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9));
-  const lines = sorted.map((e) => describe(e, opts));
+  const lines = describeAll(events, opts);
   const first = lines[0]!;
 
   const subject =

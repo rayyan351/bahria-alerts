@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCycle, type CycleDeps, type Portal } from "../src/cycle.js";
 import { silentLogger } from "../src/logger.js";
 import type { Email, Mailer } from "../src/notifier/mailer.js";
+import { PushFailure, type PushMessage, type Pusher, type PushTarget } from "../src/notifier/pusher.js";
 import { ensureOwner, normaliseEnrollment, updateAccount } from "../src/store.js";
 
 /*
@@ -135,6 +136,18 @@ class FakeMailer implements Mailer {
       throw new Error("provider down");
     }
     this.sent.push(email);
+  }
+  take() { const out = this.sent; this.sent = []; return out; }
+}
+
+class FakePusher implements Pusher {
+  sent: { endpoint: string; message: PushMessage }[] = [];
+  /** endpoint -> failure kinds to throw, one per send. */
+  failures: Record<string, PushFailure["kind"][]> = {};
+  async send(target: PushTarget, message: PushMessage) {
+    const kind = this.failures[target.endpoint]?.shift();
+    if (kind) throw new PushFailure(kind, `fake ${kind}`, kind === "gone" ? 410 : kind === "retry" ? 503 : 403);
+    this.sent.push({ endpoint: target.endpoint, message });
   }
   take() { const out = this.sent; this.sent = []; return out; }
 }
@@ -658,5 +671,119 @@ describe("privacy and bookkeeping", () => {
     const text = JSON.stringify(r) + JSON.stringify(await handle.db.select().from(schema.checkRuns));
     expect(text).not.toContain(SARA);
     expect(text).not.toContain("Secret#123");
+  });
+});
+
+describe("push notifications", () => {
+  let pusher: FakePusher;
+  const device = (userId: string, endpoint: string) => handle.db.insert(schema.pushSubscriptions).values({ userId, endpoint, p256dh: "key", auth: "auth" });
+  const devices = () => handle.db.select().from(schema.pushSubscriptions);
+  const newLab = () => world.assignments[COAL]!.push(assignment("10", "Lab 10", "2026-11-22T23:55:00+05:00"));
+
+  beforeEach(() => {
+    pusher = new FakePusher();
+    deps.pusher = pusher;
+  });
+
+  async function sara() {
+    const id = await handle.db.insert(schema.users).values({}).returning().then(([u]) => u!.id); // no email: push only
+    await handle.db.insert(schema.portalAccounts).values({ userId: id, enrollment: SARA, sealedPassword: seal(keys.publicKey, "pw", SARA), nextCheckAt: clock });
+    world.student(SARA);
+    return id;
+  }
+
+  it("a classmate without email gets one notification per check on every device", async () => {
+    const id = await sara();
+    await device(id, "https://push.example/phone");
+    await device(id, "https://push.example/laptop");
+    await cycle();
+    advance(HOUR / 2);
+    newLab();
+    world.assignments[DSA]!.push(assignment("3", "Stacks", "2026-11-25T23:55:00+05:00"));
+    const r = await cycle();
+
+    const sent = pusher.take();
+    expect(sent.map((p) => p.endpoint).sort()).toEqual(["https://push.example/laptop", "https://push.example/phone"]);
+    const payload = JSON.parse(sent[0]!.message.payload);
+    expect(payload).toEqual({ title: "📝 New assignment (+1 more)", body: expect.stringContaining("COAL Lab: Lab 10"), url: "/alerts" });
+    expect(sent[0]!.message.payload).not.toContain(SARA);
+    expect(r.stats).toMatchObject({ pushSent: 2, emailsSent: 2 }); // the owner still gets email
+    expect(recipients(mailer.take())).toEqual(["owner@example.com"]);
+
+    advance(HOUR / 2);
+    await cycle();
+    expect(pusher.sent).toEqual([]);
+  });
+
+  it("a device that is gone is deleted; the other one still gets the alert", async () => {
+    const id = await sara();
+    await device(id, "https://push.example/old");
+    await device(id, "https://push.example/new");
+    await cycle();
+    pusher.failures["https://push.example/old"] = ["gone"];
+    advance(HOUR / 2);
+    newLab();
+    await cycle();
+    expect(pusher.take().map((p) => p.endpoint)).toEqual(["https://push.example/new"]);
+    expect((await devices()).map((d) => d.endpoint)).toEqual(["https://push.example/new"]);
+  });
+
+  it("a busy push service: the alert waits and arrives once, next check", async () => {
+    const id = await sara();
+    await device(id, "https://push.example/phone");
+    await cycle();
+    pusher.failures["https://push.example/phone"] = ["retry"];
+    advance(HOUR / 2);
+    newLab();
+    expect((await cycle()).stats).toMatchObject({ pushSent: 0, pushFailed: 1 });
+    advance(HOUR / 2);
+    await cycle();
+    expect(pusher.take()).toHaveLength(1);
+    advance(HOUR / 2);
+    await cycle();
+    expect(pusher.sent).toEqual([]);
+  });
+
+  it("when someone's only device is gone, nothing is retried forever", async () => {
+    const id = await sara();
+    await device(id, "https://push.example/phone");
+    await cycle();
+    pusher.failures["https://push.example/phone"] = ["gone"];
+    advance(HOUR / 2);
+    newLab();
+    await cycle();
+    expect(await devices()).toEqual([]);
+    advance(HOUR / 2);
+    await cycle();
+    const rows = await handle.db.select().from(schema.deliveries).where(eq(schema.deliveries.userId, id));
+    expect(rows.map((d) => [d.channel, d.status, d.lastError])).toEqual([["push", "failed", "No device subscribed"]]);
+  });
+
+  it("an urgent reminder is sent as high priority and only lives until the deadline", async () => {
+    const id = await sara();
+    await device(id, "https://push.example/phone");
+    world.assignments[COAL] = [assignment("9", "Lab 09", "2026-11-16T12:00:00+05:00")];
+    await cycle();
+    advance(24 * HOUR); // 2 h left
+    await cycle();
+    const [p] = pusher.take().filter((x) => x.message.urgency === "high");
+    expect(JSON.parse(p!.message.payload).title).toBe("🚨 Due in 2 hours");
+    expect(p!.message.ttlSeconds).toBe(3 * 3600);
+  });
+
+  it("without push keys the alerts wait, and go out once keys are set (unless a reminder went stale)", async () => {
+    const id = await sara();
+    await device(id, "https://push.example/phone");
+    delete deps.pusher;
+    world.assignments[COAL] = [assignment("9", "Lab 09", "2026-11-16T12:00:00+05:00")];
+    await cycle();
+    advance(7 * HOUR);
+    newLab();
+    await cycle(); // a new-assignment alert and a 24-hour reminder are now waiting
+    advance(24 * HOUR); // the reminder's deadline has passed
+    deps.pusher = pusher;
+    await cycle();
+    const [p] = pusher.take();
+    expect(JSON.parse(p!.message.payload).title).toBe("📝 New assignment");
   });
 });

@@ -1,56 +1,150 @@
 import { schema, type Db } from "@bahria-alerts/db";
-import { and, asc, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, like, lt } from "drizzle-orm";
 import type { Logger } from "../logger.js";
 import type { Mailer } from "./mailer.js";
-import { renderDigest, type RenderOptions } from "./render.js";
+import { PushFailure, type Pusher } from "./pusher.js";
+import { renderDigest, renderPush, type RenderOptions } from "./render.js";
 
-const { deliveries, events, users } = schema;
+const { deliveries, events, pushSubscriptions, users } = schema;
 
 export const MAX_ATTEMPTS = 5;
+/** A device that failed this many sends in a row (for reasons other than "gone") is dropped. */
+export const MAX_DEVICE_FAILURES = 10;
+
+export interface FlushStats {
+  emailsSent: number;
+  emailsFailed: number;
+  pushSent: number;
+  pushFailed: number;
+}
 
 /**
- * Sends every pending delivery, grouped into one email per person.
- * A delivery is marked sent only after the provider accepted the email, so a crash or provider
- * error means it is retried next cycle. Reminders whose deadline has passed are dropped.
+ * Sends every pending delivery: one email and one push notification per person, each grouping
+ * everything they have waiting. A delivery is marked sent only after the provider accepted it,
+ * so a crash or provider error means it is retried next cycle.
+ * Without a pusher (no VAPID keys) push deliveries simply wait.
  */
-export async function flushDeliveries(db: Db, mailer: Mailer, opts: RenderOptions, log: Logger): Promise<{ sent: number; failed: number }> {
+export async function flushDeliveries(db: Db, channels: { mailer: Mailer; pusher?: Pusher | undefined }, opts: RenderOptions, log: Logger): Promise<FlushStats> {
+  await expireStaleReminders(db, opts.now);
+  const email = await flushEmail(db, channels.mailer, opts, log);
+  const push = channels.pusher ? await flushPush(db, channels.pusher, opts, log) : { sent: 0, failed: 0 };
+  return { emailsSent: email.sent, emailsFailed: email.failed, pushSent: push.sent, pushFailed: push.failed };
+}
+
+/** A reminder whose deadline has passed is no use to anyone: drop it on every channel. */
+async function expireStaleReminders(db: Db, now: Date): Promise<void> {
+  const reminders = await db
+    .select({ id: deliveries.id, payload: events.payload })
+    .from(deliveries)
+    .innerJoin(events, eq(deliveries.eventId, events.id))
+    .where(and(eq(deliveries.status, "pending"), like(events.kind, "reminder_%")));
+  const stale = reminders.filter((d) => typeof d.payload.deadline === "string" && new Date(d.payload.deadline) <= now);
+  if (stale.length > 0) await db.update(deliveries).set({ status: "expired" }).where(inArray(deliveries.id, stale.map((d) => d.id)));
+}
+
+const pendingOn = (channel: "email" | "push") =>
+  and(eq(deliveries.status, "pending"), eq(deliveries.channel, channel), eq(users.active, true), lt(deliveries.attempts, MAX_ATTEMPTS));
+
+interface Pending {
+  deliveryId: string;
+  attempts: number;
+  kind: string;
+  payload: Record<string, unknown>;
+}
+
+async function noteFailure(db: Db, group: Pending[], lastError: string): Promise<void> {
+  for (const d of group) {
+    const attempts = d.attempts + 1;
+    await db.update(deliveries).set({ attempts, lastError, status: attempts >= MAX_ATTEMPTS ? "failed" : "pending" }).where(eq(deliveries.id, d.deliveryId));
+  }
+}
+
+function groupBy<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const r of rows) out.set(key(r), [...(out.get(key(r)) ?? []), r]);
+  return out;
+}
+
+async function flushEmail(db: Db, mailer: Mailer, opts: RenderOptions, log: Logger): Promise<{ sent: number; failed: number }> {
   const pending = await db
     .select({ deliveryId: deliveries.id, attempts: deliveries.attempts, email: users.email, kind: events.kind, payload: events.payload })
     .from(deliveries)
     .innerJoin(events, eq(deliveries.eventId, events.id))
     .innerJoin(users, eq(deliveries.userId, users.id))
-    .where(and(eq(deliveries.status, "pending"), eq(deliveries.channel, "email"), eq(users.active, true), isNotNull(users.email), lt(deliveries.attempts, MAX_ATTEMPTS)))
+    .where(and(pendingOn("email"), isNotNull(users.email)))
     .orderBy(asc(events.createdAt));
-
-  const expired = pending.filter((d) => d.kind.startsWith("reminder_") && typeof d.payload.deadline === "string" && new Date(d.payload.deadline) <= opts.now);
-  if (expired.length > 0) {
-    await db.update(deliveries).set({ status: "expired" }).where(inArray(deliveries.id, expired.map((d) => d.deliveryId)));
-  }
-  const expiredIds = new Set(expired.map((d) => d.deliveryId));
-
-  const byEmail = new Map<string, typeof pending>();
-  for (const d of pending) {
-    if (expiredIds.has(d.deliveryId)) continue;
-    byEmail.set(d.email!, [...(byEmail.get(d.email!) ?? []), d]);
-  }
 
   let sent = 0;
   let failed = 0;
-  for (const [email, group] of byEmail) {
+  for (const [email, group] of groupBy(pending, (d) => d.email!)) {
     const ids = group.map((d) => d.deliveryId);
-    const message = renderDigest(group, opts);
     try {
-      await mailer.send({ to: email, ...message });
+      await mailer.send({ to: email, ...renderDigest(group, opts) });
       await db.update(deliveries).set({ status: "sent", sentAt: opts.now }).where(inArray(deliveries.id, ids));
       sent += ids.length;
     } catch (err) {
       failed += ids.length;
       const lastError = (err as Error).message.slice(0, 300);
-      for (const d of group) {
-        const attempts = d.attempts + 1;
-        await db.update(deliveries).set({ attempts, lastError, status: attempts >= MAX_ATTEMPTS ? "failed" : "pending" }).where(eq(deliveries.id, d.deliveryId));
-      }
+      await noteFailure(db, group, lastError);
       log.warn("Email failed; will retry next cycle", { events: ids.length, error: lastError });
+    }
+  }
+  return { sent, failed };
+}
+
+/**
+ * One notification per person per check, sent to each of their devices. It counts as delivered when
+ * at least one device accepted it. Devices that are gone are deleted; someone left with no device
+ * still has the alert on the web app's alerts page.
+ */
+async function flushPush(db: Db, pusher: Pusher, opts: RenderOptions, log: Logger): Promise<{ sent: number; failed: number }> {
+  const pending = await db
+    .select({ deliveryId: deliveries.id, attempts: deliveries.attempts, userId: deliveries.userId, kind: events.kind, payload: events.payload })
+    .from(deliveries)
+    .innerJoin(events, eq(deliveries.eventId, events.id))
+    .innerJoin(users, eq(deliveries.userId, users.id))
+    .where(pendingOn("push"))
+    .orderBy(asc(events.createdAt));
+
+  let sent = 0;
+  let failed = 0;
+  for (const [userId, group] of groupBy(pending, (d) => d.userId)) {
+    const ids = group.map((d) => d.deliveryId);
+    const devices = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
+    if (devices.length === 0) {
+      await db.update(deliveries).set({ status: "failed", lastError: "No device subscribed" }).where(inArray(deliveries.id, ids));
+      failed += ids.length;
+      continue;
+    }
+
+    const notice = renderPush(group, opts);
+    const message = { payload: JSON.stringify({ title: notice.title, body: notice.body, url: notice.url }), ttlSeconds: notice.ttlSeconds, urgency: notice.urgency };
+    let delivered = false;
+    let lastError = "";
+    for (const device of devices) {
+      try {
+        await pusher.send(device, message);
+        delivered = true;
+        await db.update(pushSubscriptions).set({ lastSuccessAt: opts.now, failures: 0 }).where(eq(pushSubscriptions.id, device.id));
+      } catch (err) {
+        const f = err instanceof PushFailure ? err : new PushFailure("retry", (err as Error).message, null);
+        lastError = f.message;
+        if (f.kind === "gone" || device.failures + 1 >= MAX_DEVICE_FAILURES) {
+          await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, device.id));
+        } else {
+          await db.update(pushSubscriptions).set({ failures: device.failures + 1 }).where(eq(pushSubscriptions.id, device.id));
+        }
+        if (f.kind === "rejected") log.error("A push service rejected our message: check the VAPID keys", { status: f.statusCode });
+      }
+    }
+
+    if (delivered) {
+      await db.update(deliveries).set({ status: "sent", sentAt: opts.now }).where(inArray(deliveries.id, ids));
+      sent += ids.length;
+    } else {
+      failed += ids.length;
+      await noteFailure(db, group, lastError.slice(0, 300));
+      log.warn("Push failed on every device; will retry next cycle", { events: ids.length, error: lastError });
     }
   }
   return { sent, failed };

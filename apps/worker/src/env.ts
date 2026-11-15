@@ -17,6 +17,11 @@ const schema = z.object({
    * Comma-separated during a key rotation. Not needed while the owner is the only account.
    */
   CREDENTIALS_PRIVATE_KEY: z.string().optional(),
+  /** Web push (pnpm --filter @bahria-alerts/worker vapid-keys). The public key also goes to the web app. */
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  /** Contact the push services can use about our messages. Defaults to mailto:OWNER_EMAIL. */
+  VAPID_SUBJECT: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;

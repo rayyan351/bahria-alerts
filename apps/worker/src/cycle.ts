@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import type { Logger } from "./logger.js";
 import { flushDeliveries } from "./notifier/deliver.js";
 import type { Mailer } from "./notifier/mailer.js";
+import type { Pusher } from "./notifier/pusher.js";
 import {
   applyDiff, coursesWithDeadlineWithin, getLastCheck, getState, loadAccounts, loadReminderCandidates, loadStoredItems, recordEvent,
   saveEnrollments, saveItemStatus, setState, submittedBy, updateAccount, upsertCourse, type Account, type Course, type User,
@@ -34,6 +35,8 @@ export interface CycleDeps {
   /** Vault private keys (more than one during a key rotation). Needed to open classmates' sealed passwords. */
   vaultKeys: string[];
   mailer: Mailer;
+  /** Absent when no VAPID keys are set: push deliveries then wait. */
+  pusher?: Pusher | undefined;
   log: Logger;
   now: () => Date;
   attendanceWarnBelow: number;
@@ -44,7 +47,7 @@ export interface CycleDeps {
 export interface CycleResult {
   status: "ok" | "partial" | "failed" | "skipped";
   errorCode: PortalErrorCode | "UNEXPECTED" | null;
-  stats: { accounts: number; coursesChecked: number; pagesRead: number; events: number; emailsSent: number; emailsFailed: number; problems: string[] };
+  stats: { accounts: number; coursesChecked: number; pagesRead: number; events: number; emailsSent: number; emailsFailed: number; pushSent: number; pushFailed: number; problems: string[] };
 }
 
 /** How often each kind of page is read. Assignments are the product; the rest change rarely. */
@@ -72,7 +75,7 @@ interface VisitState {
 export async function runCycle(deps: CycleDeps): Promise<CycleResult> {
   const { db, log } = deps;
   const startedAt = deps.now();
-  const result: CycleResult = { status: "ok", errorCode: null, stats: { accounts: 0, coursesChecked: 0, pagesRead: 0, events: 0, emailsSent: 0, emailsFailed: 0, problems: [] } };
+  const result: CycleResult = { status: "ok", errorCode: null, stats: { accounts: 0, coursesChecked: 0, pagesRead: 0, events: 0, emailsSent: 0, emailsFailed: 0, pushSent: 0, pushFailed: 0, problems: [] } };
   const [run] = await db.insert(checkRuns).values({ startedAt }).returning({ id: checkRuns.id });
 
   const problem: Problem = (code, where) => {
@@ -94,11 +97,9 @@ export async function runCycle(deps: CycleDeps): Promise<CycleResult> {
   // a reminder for a deadline we already know about must not depend on today's fetch.
   try {
     result.stats.events += await createReminders(deps);
-    const mail = await flushDeliveries(db, deps.mailer, { now: deps.now(), attendanceWarnBelow: deps.attendanceWarnBelow }, log);
-    result.stats.emailsSent = mail.sent;
-    result.stats.emailsFailed = mail.failed;
+    Object.assign(result.stats, await flushDeliveries(db, { mailer: deps.mailer, pusher: deps.pusher }, { now: deps.now(), attendanceWarnBelow: deps.attendanceWarnBelow }, log));
   } catch (err) {
-    log.error("Reminders or email delivery failed", { message: (err as Error).message });
+    log.error("Reminders or delivery failed", { message: (err as Error).message });
     if (result.status === "ok") result.status = "partial";
   }
 
