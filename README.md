@@ -62,6 +62,23 @@ Database tables are created automatically on first run.
 | ✅ / ❌ Attendance marked, 🎓 result posted | Owner only |
 | 📋 Teacher surveys are open | Once, when surveys lock the LMS |
 
+### Run it 24/7 on Neon (no laptop needed)
+
+`neon.ts` declares a Neon Function, `checker` (entry: `apps/worker/src/function.ts`), and two schedule
+triggers: every 30 minutes from 8 am to 10:30 pm Pakistan time, and every 2 hours overnight. Each trigger runs one check.
+
+```bash
+pnpm migrate                          # apply any new database migrations first
+neon deploy --env apps/worker/.env    # uploads the function, its secrets and the triggers
+neon functions logs checker           # see the checks running
+```
+
+- Your CMS password and Resend key go to Neon as the function's secrets, read from `apps/worker/.env`. They are never committed.
+- The function only accepts genuine Neon trigger deliveries. Anything else gets 401/404.
+- A lease in the database makes sure only one check runs at a time, even if a manual `pnpm once` overlaps a scheduled run.
+- Neon Functions are available only in `aws-us-east-1`, `aws-us-east-2`, `aws-eu-central-1` and `aws-ap-southeast-1`.
+- After deploying, stop any `pnpm start` on your laptop. It's harmless (the lease prevents double checks) but no longer needed.
+
 ### Probe the portal directly
 
 ```bash

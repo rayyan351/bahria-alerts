@@ -15,7 +15,8 @@
     "status": "pnpm --filter @bahria-alerts/worker status",
     "build": "pnpm -r typecheck",
     "test-email": "pnpm --filter @bahria-alerts/worker test-email",
-    "resume": "pnpm --filter @bahria-alerts/worker resume"
+    "resume": "pnpm --filter @bahria-alerts/worker resume",
+    "migrate": "pnpm --filter @bahria-alerts/db migrate"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

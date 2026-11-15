@@ -14,6 +14,8 @@ export const MIGRATIONS_FOLDER = path.join(path.dirname(fileURLToPath(import.met
 
 export interface DbHandle {
   db: Db;
+  /** The underlying node-postgres pool (absent for in-memory test databases). */
+  pool?: pg.Pool;
   migrate(): Promise<void>;
   close(): Promise<void>;
 }
@@ -35,6 +37,7 @@ export function connect(databaseUrl: string, opts: { migrationUrl?: string | und
   const db = drizzle(pool, { schema });
   return {
     db: db as unknown as Db,
+    pool,
     migrate: async () => {
       if (!opts.migrationUrl || opts.migrationUrl === databaseUrl) return migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
       const direct = poolFor(opts.migrationUrl, 1);

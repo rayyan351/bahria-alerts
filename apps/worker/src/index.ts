@@ -1,13 +1,12 @@
 import "./load-env.js";
 import { connect, schema } from "@bahria-alerts/db";
-import { BahriaPortalClient } from "@bahria-alerts/portal-client";
 import { count, desc, eq } from "drizzle-orm";
-import { runCycle, STATE, type CycleDeps } from "./cycle.js";
+import { STATE } from "./cycle.js";
+import { buildDeps, runExclusive } from "./deps.js";
 import { loadEnv } from "./env.js";
 import { consoleLogger as log } from "./logger.js";
-import { ConsoleMailer, ResendMailer } from "./notifier/mailer.js";
 import { nextDelayMs } from "./schedule.js";
-import { ensureOwner, setState } from "./store.js";
+import { setState } from "./store.js";
 
 const USAGE = `Usage: pnpm <command>   (inside apps/worker)
 
@@ -28,24 +27,13 @@ async function main() {
   const handle = connect(env.DATABASE_URL, { migrationUrl: env.DATABASE_URL_UNPOOLED });
   await handle.migrate();
   const { db } = handle;
-  const owner = await ensureOwner(db, env.OWNER_EMAIL, env.OWNER_NAME);
-  const mailer = env.RESEND_API_KEY ? new ResendMailer(env.RESEND_API_KEY, env.EMAIL_FROM) : new ConsoleMailer();
-
-  const deps: CycleDeps = {
-    db,
-    createPortal: () => new BahriaPortalClient(),
-    credentials: { enrollment: env.BAHRIA_ENROLLMENT, password: env.BAHRIA_PASSWORD, campusId: env.BAHRIA_CAMPUS_ID },
-    owner,
-    mailer,
-    log,
-    now: () => new Date(),
-    attendanceWarnBelow: env.ATTENDANCE_WARN_BELOW,
-  };
+  const deps = await buildDeps(env, handle, log);
+  const { owner, mailer } = deps;
 
   try {
     if (command === "once") {
-      const result = await runCycle(deps);
-      process.exitCode = result.status === "failed" ? 1 : 0;
+      const result = await runExclusive(deps);
+      process.exitCode = result?.status === "failed" ? 1 : 0;
     } else if (command === "run") {
       log.info(env.RESEND_API_KEY ? "Emails go out through Resend" : "No RESEND_API_KEY: emails are printed here, not sent");
       let stopping = false;
@@ -57,7 +45,7 @@ async function main() {
         });
       }
       while (!stopping) {
-        await runCycle(deps);
+        await runExclusive(deps);
         if (stopping) break;
         const delay = nextDelayMs(new Date());
         log.info(`Next check in ${Math.round(delay / 60_000)} minutes`);
