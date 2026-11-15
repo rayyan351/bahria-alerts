@@ -13,7 +13,9 @@
     "once": "pnpm --filter @bahria-alerts/worker once",
     "start": "pnpm --filter @bahria-alerts/worker start",
     "status": "pnpm --filter @bahria-alerts/worker status",
-    "build": "pnpm -r typecheck"
+    "build": "pnpm -r typecheck",
+    "test-email": "pnpm --filter @bahria-alerts/worker test-email",
+    "resume": "pnpm --filter @bahria-alerts/worker resume"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

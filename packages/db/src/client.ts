@@ -19,8 +19,10 @@ export interface DbHandle {
 }
 
 const poolFor = (url: string, max: number) => {
-  const needsSsl = !/localhost|127\.0\.0\.1/.test(url) && !/sslmode=disable/.test(url);
-  return new pg.Pool({ connectionString: url, max, ...(needsSsl ? { ssl: true } : {}) });
+  const local = /localhost|127\.0\.0\.1/.test(url) || /sslmode=disable/.test(url);
+  // Pin today's strict behaviour (verify the server certificate) and silence pg's warning.
+  const connectionString = local ? url : url.replace(/sslmode=(prefer|require|verify-ca)/, "sslmode=verify-full");
+  return new pg.Pool({ connectionString, max, ...(local ? {} : { ssl: true }) });
 };
 
 /**
