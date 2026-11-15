@@ -18,7 +18,8 @@ export interface Account extends PlanAccount {
   surveyLockedAt: Date | null;
 }
 
-export const normaliseEnrollment = (e: string) => e.trim().toUpperCase();
+import { normaliseEnrollment } from "@bahria-alerts/core";
+export { normaliseEnrollment };
 
 // ---------- state ----------
 

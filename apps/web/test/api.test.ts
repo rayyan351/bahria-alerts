@@ -1,0 +1,358 @@
+import { schema, type DbHandle } from "@bahria-alerts/db";
+import { createTestDb } from "@bahria-alerts/db/testing";
+import { PortalError, type CmsCredentials, type PortalErrorCode } from "@bahria-alerts/portal-client";
+import { generateVaultKeys, open } from "@bahria-alerts/vault";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Logger, SignInPortal, WebDeps } from "../src/server/deps.js";
+import * as api from "../src/server/routes.js";
+import { SESSION_COOKIE } from "../src/server/session.js";
+
+/*
+ * Every API route against a real Postgres engine (PGlite, in memory) and a fake CMS sign-in.
+ */
+
+const ORIGIN = "https://app.test";
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const SARA = "02-134241-055";
+const ALI = "02-134241-077";
+const keys = generateVaultKeys();
+
+class FakeCms {
+  passwords: Record<string, string> = { [SARA]: "sara-pw", [ALI]: "ali-pw" };
+  /** Error codes to throw on the next sign-ins, in order. */
+  failures: PortalErrorCode[] = [];
+  calls: string[] = [];
+  portal = (): SignInPortal => ({
+    signIn: async (c: CmsCredentials) => {
+      this.calls.push(c.enrollment);
+      const code = this.failures.shift();
+      if (code) throw new PortalError(code, `fake ${code}`);
+      if (this.passwords[c.enrollment] !== c.password) throw new PortalError("LOGIN_FAILED", "rejected");
+    },
+  });
+}
+
+const logged: string[] = [];
+const log: Logger = { info: (m) => logged.push(m), warn: (m) => logged.push(m), error: (m) => logged.push(m) };
+
+let handle: DbHandle;
+let cms: FakeCms;
+let clock: Date;
+let deps: WebDeps;
+const advance = (ms: number) => { clock = new Date(clock.getTime() + ms); };
+
+beforeEach(async () => {
+  handle = await createTestDb();
+  cms = new FakeCms();
+  clock = new Date("2026-11-16T10:00:00+05:00");
+  logged.length = 0;
+  deps = { db: handle.db, now: () => clock, createPortal: cms.portal, vaultPublicKey: keys.publicKey, vapidPublicKey: "BPublicVapidKey", appOrigin: undefined, log };
+});
+
+afterEach(async () => {
+  await handle.close();
+});
+
+interface Opts { body?: unknown; cookie?: string | null; origin?: string | null; ip?: string; contentType?: string }
+
+function req(method: string, path: string, o: Opts = {}): Request {
+  const headers = new Headers({ "x-forwarded-for": o.ip ?? "203.0.113.7", "user-agent": "Test Browser" });
+  if (o.origin !== null) headers.set("origin", o.origin ?? ORIGIN);
+  if (o.cookie) headers.set("cookie", `${SESSION_COOKIE}=${o.cookie}`);
+  if (o.body !== undefined) headers.set("content-type", o.contentType ?? "application/json");
+  return new Request(`${ORIGIN}${path}`, { method, headers, ...(o.body !== undefined ? { body: typeof o.body === "string" ? o.body : JSON.stringify(o.body) } : {}) });
+}
+
+const cookieOf = (res: Response) => /__Host-ba_session=([^;]*)/.exec(res.headers.get("set-cookie") ?? "")?.[1] ?? null;
+const body = async (res: Response) => (await res.json()) as Record<string, any>;
+
+async function signIn(enrollment = SARA, password = cms.passwords[enrollment]!, o: Opts = {}) {
+  return api.signIn(req("POST", "/api/session", { body: { enrollment, password }, ...o }), deps, {});
+}
+
+async function signedIn(enrollment = SARA): Promise<{ cookie: string; userId: string }> {
+  const res = await signIn(enrollment);
+  expect(res.status).toBe(200);
+  const [acc] = await handle.db.select().from(schema.portalAccounts).where(eq(schema.portalAccounts.enrollment, enrollment));
+  return { cookie: cookieOf(res)!, userId: acc!.userId };
+}
+
+describe("signing in with the CMS account", () => {
+  it("checks the password with the CMS, seals it, and starts a session", async () => {
+    const res = await signIn(" 02-134241-055 ", "sara-pw");
+    expect(res.status).toBe(200);
+    expect(await body(res)).toEqual({ ok: true, isNew: true });
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-ba_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=7776000$/);
+    expect(cms.calls).toEqual([SARA]);
+
+    const [acc] = await handle.db.select().from(schema.portalAccounts);
+    expect(acc).toMatchObject({ enrollment: SARA, status: "active", nextCheckAt: clock });
+    expect(open(keys.privateKey, acc!.sealedPassword!, SARA)).toBe("sara-pw");
+  });
+
+  it("never stores the password or the session token in readable form", async () => {
+    const res = await signIn();
+    const token = cookieOf(res)!;
+    const dump = JSON.stringify([
+      await handle.db.select().from(schema.portalAccounts), await handle.db.select().from(schema.sessions),
+      await handle.db.select().from(schema.signInAttempts), await handle.db.select().from(schema.users),
+    ]);
+    expect(dump).not.toContain("sara-pw");
+    expect(dump).not.toContain(token);
+    expect(dump.match(/02-134241-055/g)).toHaveLength(1); // only portal_accounts.enrollment, not the rate-limit keys
+    expect(logged.join(" ")).not.toContain(SARA);
+  });
+
+  it("a wrong password: a clear error, no account, no cookie", async () => {
+    const res = await signIn(SARA, "nope");
+    expect(res.status).toBe(401);
+    expect((await body(res)).error.code).toBe("WRONG_PASSWORD");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(await handle.db.select().from(schema.users)).toEqual([]);
+  });
+
+  it("at most 3 tries per enrollment per 15 minutes, so the CMS account never gets locked", async () => {
+    for (let i = 0; i < 3; i++) expect((await signIn(SARA, "nope")).status).toBe(401);
+    const blocked = await signIn(SARA, "sara-pw");
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).toBe("900");
+    expect(cms.calls).toHaveLength(3); // the 4th never reached the CMS
+
+    advance(15 * MIN + 1000);
+    expect((await signIn(SARA, "sara-pw")).status).toBe(200);
+  });
+
+  it("at most 10 tries per network per hour", async () => {
+    for (let i = 0; i < 10; i++) await signIn(`02-134241-${String(100 + i)}`, "x");
+    expect((await signIn(ALI)).status).toBe(429);
+    expect((await signIn(ALI, "ali-pw", { ip: "198.51.100.2" })).status).toBe(200);
+  });
+
+  it("refuses a malformed enrollment without calling the CMS or using up a try", async () => {
+    const res = await signIn("hello", "x");
+    expect(res.status).toBe(400);
+    expect((await body(res)).error.code).toBe("BAD_ENROLLMENT");
+    expect(cms.calls).toEqual([]);
+    expect(await handle.db.select().from(schema.signInAttempts)).toEqual([]);
+  });
+
+  it("says plainly when the CMS is down or has changed", async () => {
+    cms.failures = ["PORTAL_UNAVAILABLE", "LAYOUT_CHANGED"];
+    expect((await body(await signIn())).error.code).toBe("PORTAL_DOWN");
+    const changed = await signIn();
+    expect(changed.status).toBe(502);
+    expect((await body(changed)).error.code).toBe("PORTAL_CHANGED");
+  });
+
+  it("a teacher-survey lock still means the password is right", async () => {
+    cms.failures = ["SURVEY_LOCK"];
+    expect((await signIn()).status).toBe(200);
+    const [acc] = await handle.db.select().from(schema.portalAccounts);
+    expect(acc!.surveyLockedAt).toEqual(clock);
+  });
+
+  it("signing in again resumes a paused account with the new password, same person", async () => {
+    const first = await signedIn();
+    await handle.db.update(schema.portalAccounts).set({ status: "wrong_password", loginFailures: 2 }).where(eq(schema.portalAccounts.userId, first.userId));
+    cms.passwords[SARA] = "new-pw";
+    const res = await signIn(SARA, "new-pw");
+    expect(await body(res)).toEqual({ ok: true, isNew: false });
+    const [acc] = await handle.db.select().from(schema.portalAccounts);
+    expect(acc).toMatchObject({ userId: first.userId, status: "active", loginFailures: 0 });
+    expect(open(keys.privateKey, acc!.sealedPassword!, SARA)).toBe("new-pw");
+  });
+
+  it("the owner signing in on the web becomes the same person as the checker's owner", async () => {
+    const [owner] = await handle.db.insert(schema.users).values({ email: "owner@example.com", isOwner: true }).returning();
+    await handle.db.insert(schema.portalAccounts).values({ userId: owner!.id, enrollment: ALI });
+    const { cookie } = await signedIn(ALI);
+    expect((await body(await api.me(req("GET", "/api/me", { cookie }), deps, {}))).isOwner).toBe(true);
+  });
+
+  it("refuses writes from other sites and bodies that aren't JSON", async () => {
+    expect((await signIn(SARA, "sara-pw", { origin: "https://evil.example" })).status).toBe(403);
+    expect((await signIn(SARA, "sara-pw", { origin: null })).status).toBe(403);
+    expect((await signIn(SARA, "sara-pw", { contentType: "text/plain" })).status).toBe(415);
+    expect((await api.signIn(req("POST", "/api/session", { body: "{nope" }), deps, {})).status).toBe(400);
+    expect(cms.calls).toEqual([]);
+  });
+
+  it("an unexpected failure is a plain 500 that leaks nothing", async () => {
+    deps.vaultPublicKey = "broken";
+    const res = await signIn();
+    expect(res.status).toBe(500);
+    expect(await body(res)).toEqual({ error: { code: "UNEXPECTED", message: "Something went wrong on our side. Please try again." } });
+  });
+});
+
+describe("sessions", () => {
+  const me = (cookie: string | null) => api.me(req("GET", "/api/me", { cookie }), deps, {});
+
+  it("no cookie, a forged cookie, or an expired session: signed out", async () => {
+    expect((await me(null)).status).toBe(401);
+    expect((await me("A".repeat(43))).status).toBe(401);
+    expect((await me("not a token")).status).toBe(401);
+    const { cookie } = await signedIn();
+    advance(91 * DAY);
+    const res = await me(cookie);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
+
+  it("using the app keeps you signed in", async () => {
+    const { cookie } = await signedIn();
+    for (let i = 0; i < 4; i++) {
+      advance(60 * DAY);
+      expect((await me(cookie)).status).toBe(200);
+    }
+  });
+
+  it("signing out ends the session for good", async () => {
+    const { cookie } = await signedIn();
+    expect((await api.signOut(req("DELETE", "/api/session", { cookie }), deps, {})).headers.get("set-cookie")).toContain("Max-Age=0");
+    expect((await me(cookie)).status).toBe(401);
+    expect(await handle.db.select().from(schema.sessions)).toEqual([]);
+  });
+});
+
+describe("account, courses and devices", () => {
+  async function enrol(userId: string, title: string) {
+    const [c] = await handle.db.insert(schema.courses).values({ semesterCode: "20263", semesterEncodedId: "MjAyNjM%3D", offeredCourseId: title, encodedId: title, title }).returning();
+    await handle.db.insert(schema.enrollments).values({ userId, courseId: c!.id });
+    return c!.id;
+  }
+  const device = (endpoint = "https://fcm.googleapis.com/fcm/send/abc", deviceLabel?: string) => ({ endpoint, keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA", auth: "tBHItJI5svbpez7KI4CCXg" }, ...(deviceLabel ? { deviceLabel } : {}) });
+
+  it("shows the account's status, courses and devices, and never the sealed password", async () => {
+    const { cookie, userId } = await signedIn();
+    await enrol(userId, "COAL Lab");
+    await api.subscribe(req("POST", "/api/push", { cookie, body: device(undefined, "Sara's phone") }), deps, {});
+    const res = await body(await api.me(req("GET", "/api/me", { cookie }), deps, {}));
+    expect(res).toMatchObject({ enrollment: SARA, status: "active", lastCheckedAt: null, surveyLocked: false, sessions: 1, isOwner: false, pushAvailable: true });
+    expect(res.courses).toEqual([{ id: expect.any(String), title: "COAL Lab", muted: false }]);
+    expect(res.devices).toEqual([{ id: expect.any(String), label: "Sara's phone", addedAt: clock.toISOString(), lastDeliveredAt: null }]);
+    expect(JSON.stringify(res)).not.toContain("v1.");
+  });
+
+  it("mutes and unmutes your own courses only", async () => {
+    const { cookie, userId } = await signedIn();
+    const coal = await enrol(userId, "COAL Lab");
+    const other = await signedIn(ALI);
+    const theirs = await enrol(other.userId, "Physics");
+    const patch = (id: string, muted: unknown) => api.updateCourse(req("PATCH", `/api/courses/${id}`, { cookie, body: { muted } }), deps, { courseId: id });
+
+    expect((await patch(coal, true)).status).toBe(200);
+    expect((await handle.db.select().from(schema.enrollments).where(eq(schema.enrollments.courseId, coal)))[0]!.muted).toBe(true);
+    expect((await patch(theirs, true)).status).toBe(404);
+    expect((await patch("not-a-uuid", true)).status).toBe(404);
+    expect((await patch(coal, "yes")).status).toBe(400);
+  });
+
+  it("saves a device once, updates it on re-subscribe, and moves it when someone else signs in on it", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    const sub = (cookie: string, d: unknown) => api.subscribe(req("POST", "/api/push", { cookie, body: d }), deps, {});
+    expect((await sub(sara.cookie, device())).status).toBe(200);
+    expect((await sub(sara.cookie, device())).status).toBe(200);
+    expect(await handle.db.select().from(schema.pushSubscriptions)).toHaveLength(1);
+    await sub(ali.cookie, device());
+    const rows = await handle.db.select().from(schema.pushSubscriptions);
+    expect(rows.map((r) => r.userId)).toEqual([ali.userId]);
+  });
+
+  it("refuses bad subscriptions, too many devices, and push before it's set up", async () => {
+    const { cookie } = await signedIn();
+    const sub = (d: unknown) => api.subscribe(req("POST", "/api/push", { cookie, body: d }), deps, {});
+    expect((await sub(device("http://insecure.example/x"))).status).toBe(400);
+    expect((await sub({ endpoint: "https://x.example/1" })).status).toBe(400);
+    for (let i = 0; i < 10; i++) expect((await sub(device(`https://push.example/${i}`))).status).toBe(200);
+    const tooMany = await sub(device("https://push.example/11"));
+    expect(tooMany.status).toBe(409);
+    deps.vapidPublicKey = undefined;
+    expect((await body(await sub(device("https://push.example/0")))).error.code).toBe("PUSH_OFF");
+  });
+
+  it("removes your own devices, never someone else's", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    await api.subscribe(req("POST", "/api/push", { cookie: sara.cookie, body: device("https://push.example/sara") }), deps, {});
+    const [row] = await handle.db.select().from(schema.pushSubscriptions);
+    await api.unsubscribe(req("DELETE", "/api/push", { cookie: ali.cookie, body: { id: row!.id } }), deps, {});
+    expect(await handle.db.select().from(schema.pushSubscriptions)).toHaveLength(1);
+    await api.unsubscribe(req("DELETE", "/api/push", { cookie: sara.cookie, body: { endpoint: "https://push.example/sara" } }), deps, {});
+    expect(await handle.db.select().from(schema.pushSubscriptions)).toEqual([]);
+  });
+
+  it("delete my data: needs the phrase, then removes everything about you and signs you out", async () => {
+    const { cookie, userId } = await signedIn();
+    const coal = await enrol(userId, "COAL Lab");
+    await api.subscribe(req("POST", "/api/push", { cookie, body: device() }), deps, {});
+    await handle.db.insert(schema.events).values({ kind: "attendance_marked", audience: "personal", userId, payload: {} });
+    await handle.db.insert(schema.events).values({ kind: "item_created", audience: "class", courseId: coal, payload: {} });
+    const del = (b: unknown) => api.deleteMe(req("DELETE", "/api/me", { cookie, body: b }), deps, {});
+
+    expect((await del({ confirm: "yes" })).status).toBe(400);
+    const res = await del({ confirm: "delete my data" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0");
+    for (const table of [schema.users, schema.portalAccounts, schema.sessions, schema.pushSubscriptions, schema.enrollments]) {
+      expect(await handle.db.select().from(table)).toEqual([]);
+    }
+    const left = await handle.db.select().from(schema.events);
+    expect(left.map((e) => e.audience)).toEqual(["class"]); // class-wide data isn't theirs
+    expect((await api.me(req("GET", "/api/me", { cookie }), deps, {})).status).toBe(401);
+  });
+});
+
+describe("the alerts page", () => {
+  it("shows your own and your courses' alerts, never someone else's, newest first, in pages", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    const course = async (title: string) => (await handle.db.insert(schema.courses).values({ semesterCode: "20263", semesterEncodedId: "s", offeredCourseId: title, encodedId: title, title }).returning())[0]!.id;
+    const coal = await course("COAL Lab");
+    const physics = await course("Physics");
+    const muted = await course("Muted Course");
+    await handle.db.insert(schema.enrollments).values([{ userId: sara.userId, courseId: coal }, { userId: sara.userId, courseId: muted, muted: true }, { userId: ali.userId, courseId: physics }]);
+    const [lab] = await handle.db.insert(schema.items).values({ courseId: coal, type: "assignment", key: "9", title: "Lab 09", data: {} }).returning();
+    await handle.db.insert(schema.itemStatus).values({ userId: sara.userId, itemId: lab!.id, submitted: true, checkedAt: clock });
+
+    const at = (minAgo: number) => new Date(clock.getTime() - minAgo * MIN);
+    await handle.db.insert(schema.events).values([
+      { kind: "item_created", audience: "class", courseId: coal, payload: { title: "Lab 10" }, createdAt: at(5) },
+      { kind: "attendance_marked", audience: "personal", userId: sara.userId, payload: { courseTitle: "LA" }, createdAt: at(4) },
+      { kind: "attendance_marked", audience: "personal", userId: ali.userId, payload: { courseTitle: "ALI ONLY" }, createdAt: at(3) },
+      { kind: "item_created", audience: "class", courseId: physics, payload: { title: "PHYSICS ONLY" }, createdAt: at(2) },
+      { kind: "item_created", audience: "class", courseId: muted, payload: { title: "MUTED" }, createdAt: at(2) },
+      { kind: "reminder_24h", audience: "class", courseId: coal, itemId: lab!.id, payload: { title: "SUBMITTED" }, createdAt: at(1) },
+      { kind: "item_created", audience: "class", courseId: coal, payload: { title: "TOO OLD" }, createdAt: at(31 * 24 * 60) },
+    ]);
+
+    const res = await body(await api.alerts(req("GET", "/api/alerts", { cookie: sara.cookie }), deps, {}));
+    expect(res.alerts.map((a: any) => [a.kind, a.course])).toEqual([["attendance_marked", null], ["item_created", "COAL Lab"]]);
+    expect(res.next).toBeNull();
+    expect(JSON.stringify(res)).not.toMatch(/ALI ONLY|PHYSICS ONLY|MUTED|SUBMITTED|TOO OLD/);
+  });
+
+  it("pages through long histories without repeats or gaps", async () => {
+    const { cookie, userId } = await signedIn();
+    const rows = Array.from({ length: 65 }, (_, i) => ({ kind: "attendance_marked", audience: "personal", userId, payload: { n: i }, createdAt: new Date(clock.getTime() - Math.floor(i / 2) * MIN) }));
+    await handle.db.insert(schema.events).values(rows);
+    const seen: number[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Record<string, any> = await body(await api.alerts(req("GET", `/api/alerts${cursor ? `?cursor=${cursor}` : ""}`, { cookie }), deps, {}));
+      seen.push(...page.alerts.map((a: any) => a.payload.n));
+      cursor = page.next;
+    } while (cursor);
+    expect(seen.sort((a, b) => a - b)).toEqual(Array.from({ length: 65 }, (_, i) => i));
+    expect((await api.alerts(req("GET", "/api/alerts?cursor=garbage", { cookie }), deps, {})).status).toBe(400);
+  });
+});
+
+describe("public config", () => {
+  it("hands the browser the push public key", async () => {
+    expect(await body(await api.config(req("GET", "/api/config"), deps, {}))).toEqual({ vapidPublicKey: "BPublicVapidKey" });
+  });
+});

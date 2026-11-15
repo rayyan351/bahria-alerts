@@ -44,6 +44,12 @@ export interface AccountRun {
   personal: boolean;
 }
 
+/** Enrollments are compared trimmed and upper-cased everywhere (storage, sign-in, sealing context). */
+export const normaliseEnrollment = (e: string) => e.trim().toUpperCase();
+
+/** Bahria enrollment numbers look like 02-134241-055 (campus, student, serial). */
+export const ENROLLMENT_PATTERN = /^\d{2}-\d{5,7}-\d{3}$/;
+
 const pktHour = (now: Date) => (now.getUTCHours() + 5) % 24;
 
 export function nextPersonalCheckAt(now: Date): Date {

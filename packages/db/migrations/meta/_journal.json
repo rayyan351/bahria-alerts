@@ -15,6 +15,13 @@
       "when": 1794743323227,
       "tag": "0001_student_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794783419613,
+      "tag": "0002_web_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -31,7 +31,9 @@ packages/portal-client   CMS sign-in, CMS→LMS SSO, parsers (assignments, lectu
 packages/core            pure rules: diff engine, reminders, attendance/result diffs, account planning (carriers, schedules), PKT formatting
 packages/vault           sealed-box encryption for stored CMS passwords, plus `keygen`
 packages/db              Drizzle schema + SQL migrations (Postgres)
-apps/worker              check cycle, store, email (Resend) digests, schedule, CLI, Neon Function entry (src/function.ts)
+apps/worker              check cycle, store, email (Resend) + web push digests, schedule, CLI, Neon Function entry (src/function.ts)
+apps/web                 Next.js 16 app (Vercel): API in src/server (plain (Request, deps) => Response functions, tested
+                         without Next), thin route files in src/app/api, service worker public/sw.js. Screens not built yet.
 neon.ts                  Neon config: `checker` function + day/night schedule triggers + function secrets
 ```
 
@@ -50,13 +52,16 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 168 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
+pnpm test           # 192 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight
 pnpm test-email / pnpm resume / pnpm migrate
 pnpm probe          # (packages/portal-client) live read-only smoke test
 pnpm --filter @bahria-alerts/vault keygen   # new vault key pair (private → worker env, public → web app)
+pnpm --filter @bahria-alerts/worker vapid-keys   # web push key pair (both → worker env, public → web app)
+pnpm --filter @bahria-alerts/web dev        # web app on http://localhost:3000 (needs apps/web/.env.local, see .env.example)
+pnpm --filter @bahria-alerts/web build:next # production build
 neon deploy --env apps/worker/.env   # deploy the function, its secrets and triggers (see note below)
 neon logs query --branch main --source function --since 1h   # function logs (CLI 9.5 has no `neon functions logs`)
 neon triggers list
@@ -90,10 +95,19 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 - The owner's password comes from env (`BAHRIA_PASSWORD`); `pnpm resume` un-pauses the owner's account. Classmates un-pause by signing in again on the web app.
 - `deliveries` get a `push` row per user with a subscription. The worker's push sender (`apps/worker/src/notifier/pusher.ts`, `web-push` + VAPID) sends one grouped notification per person per check to each device, deletes gone devices (404/410), retries busy push services, and sends 3-hour reminders as high priority. Notification payload: `{ title, body, url: "/alerts" }`, which the web app's service worker must show. ✅ Deployed 15 Nov 2026, 22:5x UTC, with VAPID keys from `apps/worker/.env` (`VAPID_PUBLIC_KEY` also goes to the web app; changing the keys invalidates every subscription).
 
+- **Web app backend built** (16 Nov 2026), not deployed. API: `POST/DELETE /api/session` (CMS sign-in / sign-out), `GET/DELETE /api/me` (status / delete my data, needs `{"confirm":"delete my data"}`), `PATCH /api/courses/:id` (`{muted}`), `POST/DELETE /api/push` (device subscribe / remove), `GET /api/alerts?cursor=` (30 days, 30 per page), `GET /api/config` (VAPID public key). Details:
+  - Sessions: random 32-byte token in a `__Host-ba_session` cookie (HttpOnly, Secure, SameSite=Lax, 90 days, extended on use); the DB stores only its SHA-256 (`sessions`, migration 0002).
+  - Rate limits (`sign_in_attempts`, keys hashed): 3 sign-ins per enrollment per 15 min, 10 per IP per hour. A malformed enrollment never reaches the CMS.
+  - Every write checks `Origin` (APP_ORIGIN, else the request's own origin). Bodies: JSON only, 8 KB max, zod-validated. Errors are `{ error: { code, message } }` with safe messages.
+  - The web app has only the vault PUBLIC key; startup refuses a `CREDENTIALS_PRIVATE_KEY` in its env.
+  - Built with **webpack** (`--webpack`): Turbopack can't resolve the repo's `./x.js` → `x.ts` imports; `next.config.ts` sets `extensionAlias`.
+  - `typecheck` runs `next typegen` first, because `next-env.d.ts` imports generated `.next/types`.
+  - Known gap: two simultaneous sign-ins for one enrollment could both pass the rate-limit count (no lock). Fine at class scale.
+
 ## Next steps
 
 1. Rule for schema changes that break old code: `pnpm migrate`, then straight away `neon deploy`, just after a :00/:30 trigger. Test the migration on a Neon branch copy first (`neon branches create --name x --parent main`, point DATABASE_URL at it, `pnpm migrate`, `RESEND_API_KEY= pnpm once`, delete the branch).
 2. **Verify the deployed bundle:** the first scheduled run after the 22:13 and 22:5x UTC deploys is 00:00 UTC on 16 Nov. Expect `Cycle ok` with `"accounts":1` and `pushSent` in the stats (`neon logs query --branch main --source function --since 2h`).
-3. **Web app backend:** Next.js on Vercel (free `*.vercel.app`), sharing `packages/db` and `packages/vault` (public key only). CMS sign-in with rate limiting (each attempt is a real CMS login: at most 3 per enrollment per 15 min), sessions, push subscribe, status ("last checked"), mute courses, delete-my-data.
+3. **Deploy the web app:** `pnpm migrate` (0002 is additive: safe with the running checker), then a Vercel project with root `apps/web`, build command `pnpm --filter @bahria-alerts/web build:next`, region `sin1` (Singapore, next to the DB; unverified whether the Hobby plan allows choosing it), env from `apps/web/.env.example` (CREDENTIALS_PUBLIC_KEY and VAPID_PUBLIC_KEY from `apps/worker/.env`, APP_ORIGIN = the vercel.app URL). Needs the owner to log in to Vercel.
 4. **UI screens.** **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** iPhone needs "Add to Home Screen" before push.
 5. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.

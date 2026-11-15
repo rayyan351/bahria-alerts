@@ -206,6 +206,38 @@ export const resultSnapshots = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.resultKey] })],
 );
 
+/**
+ * A signed-in browser. The cookie holds a random token; only its SHA-256 is stored, so a copy of
+ * this table can't be used to sign in. Deleting the user signs them out everywhere.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    expiresAt: ts("expires_at").notNull(),
+    lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+    /** Shown in settings ("Chrome on Android"), so people can recognise their sessions. */
+    userAgent: text("user_agent"),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expires_idx").on(t.expiresAt)],
+);
+
+/**
+ * Sign-in attempts, for rate limiting. Every attempt is a real CMS login, and too many wrong
+ * passwords could get a student's CMS account locked. `key` is "enrollment:<hash>" or "ip:<hash>".
+ */
+export const signInAttempts = pgTable(
+  "sign_in_attempts",
+  {
+    id: id(),
+    key: text("key").notNull(),
+    at: ts("at").notNull(),
+  },
+  (t) => [index("sign_in_attempts_key_at_idx").on(t.key, t.at)],
+);
+
 /** Small key/value store for worker state (survey lock, login failures, alert throttles). */
 export const appState = pgTable("app_state", {
   key: text("key").primaryKey(),

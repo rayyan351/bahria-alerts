@@ -5,6 +5,6 @@ export { planReminders, type ReminderCandidate, type ReminderDraft } from "./rem
 export { diffAttendance, diffResults, keyResults, type AttendanceSnapshot, type PersonalEvent, type ResultSnapshot } from "./personal.js";
 export { formatDeadline, formatTimeLeft } from "./format.js";
 export {
-  CRUNCH_EVERY_MS, CRUNCH_WINDOW_MS, nextPersonalCheckAt, personalDue, pickFallbackCarrier, planAccountRuns,
+  CRUNCH_EVERY_MS, CRUNCH_WINDOW_MS, ENROLLMENT_PATTERN, nextPersonalCheckAt, normaliseEnrollment, personalDue, pickFallbackCarrier, planAccountRuns,
   type AccountRun, type AccountStatus, type PlanAccount,
 } from "./accounts.js";

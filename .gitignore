@@ -9,3 +9,7 @@ coverage/
 captures/
 *.raw.html
 .neon
+
+# Next.js build output
+.next/
+*.tsbuildinfo
