@@ -77,7 +77,7 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 - ✅ **Running 24/7 as a Neon Function** (since 15 Nov 2026) in project `tiny-tooth-70891826` "BahriaAlerts" (org `org-restless-lab-09120267`, region `aws-ap-southeast-1`, branch `main` = `br-misty-mountain-azbxlcnf`). Triggers `checks-day` and `checks-night` are enabled. The first scheduled run (10:30 UTC) logged `Cycle ok`. The fresh DB got a silent baseline (147 items) from the laptop first.
 - The old project `billowing-mouse-28518830` (`aws-ap-southeast-2`) was deleted on 15 Nov 2026, with the owner's OK. Don't run the laptop `pnpm start` loop alongside the function: it would check the portal twice and share the same DB.
 - A normal check reads 11 pages (attendance, results, 9 assignment pages). Lecture notes, quizzes and announcements are re-read only every 6 h / 24 h, which is why the first baseline read 38.
-- 🔨 **Phase 2 step 1 built on branch `feat/student-accounts`** (worker side of per-student accounts, see below). Tested on a Neon branch copy of production (migration + one live check: ok). **Not deployed yet.**
+- ✅ **Phase 2 step 1 deployed** (15 Nov 2026, 22:13 UTC): per-student accounts in the worker (see below). Migration 0001 is applied to production; a check with the new code ran `Cycle ok` (1 account, 9 courses). Vault key pair `756a39ca6518` is in `apps/worker/.env` (`CREDENTIALS_PRIVATE_KEY` deployed as a function secret; `CREDENTIALS_PUBLIC_KEY` is for the web app).
 
 ## Phase 2 decisions (15 Nov 2026)
 
@@ -92,7 +92,7 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 
 ## Next steps
 
-1. **Deploy step 1:** `pnpm migrate` (migration 0001 drops `items.owner_submitted` after moving it to `item_status`, so the old function code breaks on it), then straight away `neon deploy` (see the deploy note). Do it just after a :00/:30 trigger. Then generate vault keys and add `CREDENTIALS_PRIVATE_KEY` to `apps/worker/.env`.
+1. Rule for schema changes that break old code: `pnpm migrate`, then straight away `neon deploy`, just after a :00/:30 trigger. Test the migration on a Neon branch copy first (`neon branches create --name x --parent main`, point DATABASE_URL at it, `pnpm migrate`, `RESEND_API_KEY= pnpm once`, delete the branch).
 2. **Push sender in the worker** (`web-push`, VAPID keys, one grouped notification per person per check, delete subscriptions on 404/410).
 3. **Web app backend:** Next.js on Vercel (free `*.vercel.app`), sharing `packages/db` and `packages/vault` (public key only). CMS sign-in with rate limiting (each attempt is a real CMS login: at most 3 per enrollment per 15 min), sessions, push subscribe, status ("last checked"), mute courses, delete-my-data.
 4. **UI screens.** **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** iPhone needs "Add to Home Screen" before push.
