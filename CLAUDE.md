@@ -50,7 +50,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 156 tests, no network or DB server needed (PGlite + undici MockAgent)
+pnpm test           # 168 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight
@@ -88,12 +88,12 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
   - visits each student's **personal pages** (attendance, results) every 2 h by day / 4 h at night, and **every check while one of their assignments is due within 4 h**, so reminders skip people who just submitted;
   - learns each student's courses from their own LMS (`enrollments`), so class alerts go to everyone in the course, any section. Students can mute a course.
 - The owner's password comes from env (`BAHRIA_PASSWORD`); `pnpm resume` un-pauses the owner's account. Classmates un-pause by signing in again on the web app.
-- `deliveries` get a `push` row per user with a subscription. **The push sender isn't built yet** (no subscriptions can exist until the web app does).
+- `deliveries` get a `push` row per user with a subscription. The worker's push sender (`apps/worker/src/notifier/pusher.ts`, `web-push` + VAPID) sends one grouped notification per person per check to each device, deletes gone devices (404/410), retries busy push services, and sends 3-hour reminders as high priority. Notification payload: `{ title, body, url: "/alerts" }`, which the web app's service worker must show. ✅ Deployed 15 Nov 2026, 22:5x UTC, with VAPID keys from `apps/worker/.env` (`VAPID_PUBLIC_KEY` also goes to the web app; changing the keys invalidates every subscription).
 
 ## Next steps
 
 1. Rule for schema changes that break old code: `pnpm migrate`, then straight away `neon deploy`, just after a :00/:30 trigger. Test the migration on a Neon branch copy first (`neon branches create --name x --parent main`, point DATABASE_URL at it, `pnpm migrate`, `RESEND_API_KEY= pnpm once`, delete the branch).
-2. **Push sender in the worker** (`web-push`, VAPID keys, one grouped notification per person per check, delete subscriptions on 404/410).
+2. **Verify the deployed bundle:** the first scheduled run after the 22:13 and 22:5x UTC deploys is 00:00 UTC on 16 Nov. Expect `Cycle ok` with `"accounts":1` and `pushSent` in the stats (`neon logs query --branch main --source function --since 2h`).
 3. **Web app backend:** Next.js on Vercel (free `*.vercel.app`), sharing `packages/db` and `packages/vault` (public key only). CMS sign-in with rate limiting (each attempt is a real CMS login: at most 3 per enrollment per 15 min), sessions, push subscribe, status ("last checked"), mute courses, delete-my-data.
 4. **UI screens.** **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** iPhone needs "Add to Home Screen" before push.
 5. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.
