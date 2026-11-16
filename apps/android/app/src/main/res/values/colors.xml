@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The web app's exercise-copy tokens (apps/web/DESIGN.md). -->
+<resources>
+    <color name="paper">#F4F6FB</color>
+    <color name="rule">#CBD8F0</color>
+    <color name="ink">#1A2A6C</color>
+    <color name="ink_soft">#4A5A96</color>
+    <color name="margin">#D63B2F</color>
+    <color name="leaf">#1F8A5E</color>
+    <color name="white">#FFFFFF</color>
+</resources>

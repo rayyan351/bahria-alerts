@@ -2,6 +2,7 @@ import { schema } from "@bahria-alerts/db";
 import { and, asc, eq } from "drizzle-orm";
 import type { WebDeps } from "./deps.js";
 import { HttpError } from "./http.js";
+import { listWidgetKeys } from "./widget.js";
 
 const { courses, enrollments, portalAccounts, pushSubscriptions, sessions, users } = schema;
 
@@ -15,6 +16,8 @@ export interface AccountStatus {
   surveyLocked: boolean;
   courses: { id: string; title: string; muted: boolean }[];
   devices: { id: string; label: string | null; addedAt: string; lastDeliveredAt: string | null }[];
+  /** Android home-screen widgets connected to this account. */
+  widgets: { id: string; addedAt: string; lastUsedAt: string | null }[];
   sessions: number;
   isOwner: boolean;
   pushAvailable: boolean;
@@ -49,6 +52,7 @@ export async function getAccountStatus(deps: WebDeps, userId: string): Promise<A
     surveyLocked: row.surveyLockedAt !== null,
     courses: myCourses,
     devices: devices.map((d) => ({ id: d.id, label: d.deviceLabel, addedAt: d.createdAt.toISOString(), lastDeliveredAt: d.lastSuccessAt?.toISOString() ?? null })),
+    widgets: await listWidgetKeys(deps, userId),
     sessions: mySessions.length,
     isOwner: row.isOwner,
     pushAvailable: Boolean(deps.vapidPublicKey),

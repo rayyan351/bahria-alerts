@@ -271,6 +271,23 @@ export const signInAttempts = pgTable(
 );
 
 /** Small key/value store for worker state (survey lock, login failures, alert throttles). */
+/**
+ * A read-only key for the Android home-screen widget: it can fetch the owner's Today card and
+ * nothing else. Only its SHA-256 is stored. Students can have one per phone and revoke any of them.
+ */
+export const widgetKeys = pgTable(
+  "widget_keys",
+  {
+    id: id(),
+    keyHash: text("key_hash").notNull().unique(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    /** Updated at most every 10 minutes, so settings can show which widgets are still in use. */
+    lastUsedAt: ts("last_used_at"),
+  },
+  (t) => [index("widget_keys_user_idx").on(t.userId)],
+);
+
 export const appState = pgTable("app_state", {
   key: text("key").primaryKey(),
   value: jsonb("value").$type<unknown>().notNull(),

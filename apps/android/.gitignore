@@ -1,0 +1,13 @@
+# Build output and local machine files
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+
+# The signing key and its passwords: NEVER commit. Back them up somewhere safe (see README.md).
+keystore.properties
+*.jks
+*.keystore

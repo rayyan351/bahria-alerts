@@ -14,3 +14,6 @@ captures/
 .next/
 *.tsbuildinfo
 .vercel
+
+# The Android APK is built locally (apps/android) and uploaded with each Vercel deploy, never committed.
+apps/web/public/downloads/*.apk

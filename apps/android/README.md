@@ -1,0 +1,53 @@
+# Bahria Alerts for Android
+
+A small native app whose job is the **home-screen widget**: today's classes, whether each was
+marked (Present ✓ / Absent ✗ / Not marked), and hours left to miss. Kotlin, Jetpack Glance and
+WorkManager, about 1 MB. Not on the Play Store: students install the APK from the web app
+(Settings → Home screen widget), so there is no store fee.
+
+## How it works
+
+1. In the web app, Settings → **Connect the widget** makes a read-only **widget key**
+   (`POST /api/widget-keys`; only its SHA-256 is stored) and shows an Android intent link:
+   `intent://connect?key=…&origin=…#Intent;scheme=bahriaalerts;package=pk.bahriaalerts.app;…`.
+2. Tapping it opens `MainActivity`, which accepts the link only when `origin` is
+   `BuildConfig.APP_ORIGIN` and the key looks like `bawk_` + 43 characters. The key is kept in
+   app-private storage; backups are off.
+3. `RefreshWorker` fetches `GET /api/widget/today` with `Authorization: Bearer <key>` about every
+   30 minutes (WorkManager, needs a network) and when the refresh arrow is tapped, then redraws
+   `TodayWidget`. A 401 means the key was revoked: the widget asks to connect again.
+4. The card arrives already worded in Karachi time (`apps/web/src/server/widget.ts`); the phone
+   only decides "on now / done / later" from the start and end times.
+
+Keep `applicationId` (`app/build.gradle.kts`) and `ANDROID_PACKAGE` (`apps/web/src/server/widget.ts`)
+the same, or the connect link opens nothing.
+
+## Build (Windows, PowerShell)
+
+The tools live in `C:\Users\hp\android-dev` (no admin rights; delete the folder to remove them):
+Microsoft OpenJDK 17, the Android command-line tools with platform 35 and build-tools 35, Gradle 8.11.1.
+
+```
+$env:JAVA_HOME = "C:\Users\hp\android-dev\jdk\jdk-17.0.21.0.2+1"
+$env:ANDROID_HOME = "C:\Users\hp\android-dev\sdk"
+cd apps\android
+.\gradlew.bat assembleRelease      # signed APK: app\build\outputs\apk\release\app-release.apk
+```
+
+`local.properties` (gitignored) holds `sdk.dir=C:/Users/hp/android-dev/sdk`.
+
+## Releasing an update
+
+1. Raise `versionCode` (and `versionName`) in `app/build.gradle.kts`. Android only installs an
+   update over the old app when the version code is higher **and** it is signed with the same key.
+2. `.\gradlew.bat assembleRelease`
+3. `copy app\build\outputs\apk\release\app-release.apk ..\web\public\downloads\bahria-alerts.apk`
+4. Deploy the web app (`npx vercel@65.16.0 deploy --prod` from the repo root). The APK is
+   gitignored on purpose and is uploaded with the deploy.
+
+## The signing key: back it up
+
+`bahria-alerts-release.jks` and `keystore.properties` (its passwords) are in this folder and are
+**never committed**. Copy **both** somewhere safe off this laptop (a private Google Drive folder,
+a USB stick). If they are lost, no update can be installed over the app students already have:
+everyone would have to uninstall and install again.

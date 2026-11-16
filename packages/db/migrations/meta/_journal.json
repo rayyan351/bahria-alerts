@@ -36,6 +36,13 @@
       "when": 1794853535107,
       "tag": "0004_timetable_classes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794856598935,
+      "tag": "0005_widget_keys",
+      "breakpoints": true
     }
   ]
 }

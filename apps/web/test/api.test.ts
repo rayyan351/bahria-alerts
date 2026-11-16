@@ -477,6 +477,70 @@ describe("today", () => {
   });
 });
 
+describe("the Android widget", () => {
+  const card = (key: string | null) => {
+    const r = req("GET", "/api/widget/today", { origin: null });
+    if (key) r.headers.set("authorization", `Bearer ${key}`);
+    return api.widgetCard(r, deps, {});
+  };
+
+  it("connecting gives a read-only key inside an app link; the key fetches only the Today card", async () => {
+    const sara = await signedIn();
+    const res = await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {});
+    expect(res.status).toBe(201);
+    const { id, key, connectUrl } = await body(res);
+    expect(key).toMatch(/^bawk_[\w-]{43}$/);
+    expect(connectUrl).toMatch(/^intent:\/\/connect\?key=bawk_.+&origin=https%3A%2F%2Fapp\.test#Intent;scheme=bahriaalerts;package=pk\.bahriaalerts\.app;S\.browser_fallback_url=.+;end$/);
+    const [row] = await handle.db.select().from(schema.widgetKeys);
+    expect(row!.keyHash).not.toContain(key); // only the hash is stored
+
+    await handle.db.insert(schema.timetableClasses).values({ userId: sara.userId, weekDay: 1, startMinute: 8 * 60, minutes: 60, offeredCourseId: "1", courseTitle: "DSA Lab", courseCode: "CSL 221", room: "Lab-3" });
+    const ok = await card(key);
+    expect(ok.status).toBe(200);
+    expect(await body(ok)).toMatchObject({
+      version: 1, date: "Monday 16 Nov", hasTimetable: true, appUrl: "https://app.test/today",
+      classes: [{ startLabel: "8:00 am", endLabel: "9:00 am", title: "DSA Lab", room: "Lab-3", mark: "unmarked", allowance: null }],
+    });
+    // The widget key is not a session: it opens nothing else.
+    expect((await api.me(req("GET", "/api/me", { cookie: key }), deps, {})).status).toBe(401);
+
+    expect((await body(await api.me(req("GET", "/api/me", { cookie: sara.cookie }), deps, {}))).widgets).toEqual([{ id, addedAt: clock.toISOString(), lastUsedAt: clock.toISOString() }]);
+    expect((await api.deleteWidget(req("DELETE", `/api/widget-keys/${id}`, { cookie: sara.cookie }), deps, { id })).status).toBe(200);
+    expect((await card(key)).status).toBe(401);
+  });
+
+  it("refuses missing, malformed or unknown keys, someone else's widget, and connecting from another site", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    expect((await card(null)).status).toBe(401);
+    expect((await card("not-a-key")).status).toBe(401);
+    expect((await card("bawk_unknown")).status).toBe(401);
+    const { id } = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    expect((await api.deleteWidget(req("DELETE", `/api/widget-keys/${id}`, { cookie: ali.cookie }), deps, { id })).status).toBe(404);
+    expect((await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {}, origin: "https://evil.example" }), deps, {})).status).toBe(403);
+    expect((await api.createWidget(req("POST", "/api/widget-keys", { body: {} }), deps, {})).status).toBe(401);
+  });
+
+  it("keeps at most five per student: connecting another replaces the oldest", async () => {
+    const sara = await signedIn();
+    const keys: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      advance(MIN);
+      keys.push((await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}))).key);
+    }
+    expect(await handle.db.select().from(schema.widgetKeys)).toHaveLength(5);
+    expect((await card(keys[0]!)).status).toBe(401);
+    expect((await card(keys[5]!)).status).toBe(200);
+  });
+
+  it("deleting your data disconnects every widget", async () => {
+    const sara = await signedIn();
+    const { key } = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    await api.deleteMe(req("DELETE", "/api/me", { cookie: sara.cookie, body: { confirm: "delete my data" } }), deps, {});
+    expect((await card(key)).status).toBe(401);
+  });
+});
+
 describe("public config", () => {
   it("hands the browser the push public key", async () => {
     expect(await body(await api.config(req("GET", "/api/config"), deps, {}))).toEqual({ vapidPublicKey: "BPublicVapidKey" });

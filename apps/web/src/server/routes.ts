@@ -3,6 +3,7 @@ import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
 import { getAttendance } from "./attendance.js";
 import { getToday } from "./today.js";
+import { createWidgetKey, removeWidgetKey, requireWidgetKey, widgetToday } from "./widget.js";
 import type { WebDeps } from "./deps.js";
 import { assertSameOrigin, clientIp, errorResponse, HttpError, json, readJson } from "./http.js";
 import { removeDevice, subscribeDevice, subscribeInput, unsubscribeInput } from "./push.js";
@@ -124,6 +125,35 @@ export const attendance = route(async (req, deps) => {
 export const today = route(async (req, deps) => {
   const s = await requireSession(deps, req);
   return json(await getToday(deps, s.userId));
+});
+
+const originOf = (req: Request, deps: WebDeps) => deps.appOrigin ?? new URL(req.url).origin;
+
+/** POST /api/widget-keys: connect an Android widget. Returns the key once, inside an app link. */
+export const createWidget = route(
+  async (req, deps) => {
+    const s = await requireSession(deps, req);
+    return json(await createWidgetKey(deps, s.userId, originOf(req, deps)), 201);
+  },
+  { write: true },
+);
+
+/** DELETE /api/widget-keys/:id: disconnect a widget. */
+export const deleteWidget = route(
+  async (req, deps, params) => {
+    const s = await requireSession(deps, req);
+    const id = z.uuid().safeParse(params.id);
+    if (!id.success) throw new HttpError(404, "NO_WIDGET", "That widget isn't connected.");
+    await removeWidgetKey(deps, s.userId, id.data);
+    return json({ ok: true });
+  },
+  { write: true },
+);
+
+/** GET /api/widget/today: the widget's card. Authorised by the widget key, never a cookie. */
+export const widgetCard = route(async (req, deps) => {
+  const userId = await requireWidgetKey(deps, req);
+  return json(await widgetToday(deps, userId, originOf(req, deps)), 200, { "cache-control": "no-store" });
 });
 
 /** GET /api/config: public settings the browser needs. */

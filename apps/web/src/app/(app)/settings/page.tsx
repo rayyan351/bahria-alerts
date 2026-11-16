@@ -8,6 +8,7 @@ import { getDeps } from "../../../server/deps";
 import { pageSession } from "../../../server/page-session";
 import { CourseList, DeleteData, DeviceList, SignOutButton } from "./SettingsParts";
 import styles from "./settings.module.css";
+import { WidgetConnect } from "./WidgetConnect";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -18,13 +19,14 @@ const STATUS: Record<string, string> = {
   needs_signin: "Paused: please sign in again",
 };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await pageSession();
   if (!session) redirect("/signin");
   const deps = getDeps();
   const status = await getAccountStatus(deps, session.userId);
   const now = deps.now();
   const ok = status.status === "active";
+  const needsApp = (await searchParams).widget === "get-app";
 
   return (
     <>
@@ -69,6 +71,13 @@ export default async function SettingsPage() {
           Devices that get alerts
         </h2>
         <DeviceList devices={status.devices} pushAvailable={status.pushAvailable} />
+      </section>
+
+      <section className={styles.section} aria-labelledby="widget-title" id="widget">
+        <h2 id="widget-title" className={styles.h2}>
+          Home screen widget (Android)
+        </h2>
+        <WidgetConnect widgets={status.widgets} needsApp={needsApp} />
       </section>
 
       <section className={styles.section} aria-labelledby="leave">
