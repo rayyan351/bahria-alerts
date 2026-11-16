@@ -1,0 +1,205 @@
+/* Shared controls: buttons, fields, notes. One look across every screen. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 24px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 4px 5px 0 var(--ink);
+  transition:
+    transform 260ms var(--spring),
+    box-shadow 260ms var(--spring),
+    background-color 200ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 7px 0 var(--ink);
+}
+
+.btn:active:not(:disabled) {
+  transform: translate(3px, 4px);
+  box-shadow: 1px 1px 0 var(--ink);
+  transition-duration: 80ms;
+}
+
+.btn:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.primary {
+  background: var(--ink);
+  color: var(--white);
+  box-shadow: 4px 5px 0 var(--margin);
+}
+
+.primary:hover:not(:disabled) {
+  box-shadow: 6px 7px 0 var(--margin);
+}
+
+.primary:active:not(:disabled) {
+  box-shadow: 1px 1px 0 var(--margin);
+}
+
+.danger {
+  border-color: var(--margin);
+  color: var(--margin);
+  box-shadow: 4px 5px 0 var(--margin);
+}
+
+.danger:hover:not(:disabled) {
+  box-shadow: 6px 7px 0 var(--margin);
+}
+
+.dangerSolid {
+  background: var(--margin);
+  border-color: var(--margin);
+  color: var(--white);
+  box-shadow: 4px 5px 0 var(--ink);
+}
+
+.small {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 0.9375rem;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.wide {
+  width: 100%;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: linear-gradient(var(--highlight), var(--highlight)) no-repeat 0 85% / 0% 0.5em;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-size 320ms var(--out);
+}
+
+.link:hover {
+  background-size: 100% 0.5em;
+}
+
+/* A fill-in-the-blank written on the ruled line. */
+.field {
+  display: grid;
+  gap: 2px;
+}
+
+.fieldLabel {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.fieldHint {
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 2px 6px;
+  border: 0;
+  border-bottom: 2.5px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-hand);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  color: var(--ink);
+  transition: border-color 200ms;
+}
+
+.input::placeholder {
+  color: var(--ink-faint);
+  opacity: 0.7;
+}
+
+.input:focus {
+  outline: none;
+  border-bottom-color: var(--margin);
+}
+
+.input:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 0 var(--margin);
+}
+
+.input[aria-invalid="true"] {
+  border-bottom-color: var(--margin);
+}
+
+.select {
+  composes: input;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%231a2a6c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  padding-right: 28px;
+}
+
+/* A problem, written in red pen in the margin style. */
+.error {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 2px solid var(--margin);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--margin) 7%, var(--white));
+  color: #a8261c;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  animation: shake 420ms var(--out);
+}
+
+.notice {
+  padding: 14px 16px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-m);
+  background: var(--white);
+  box-shadow: 3px 4px 0 var(--ink);
+  line-height: 1.5;
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shake {
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+}

@@ -7,7 +7,6 @@
   justify-content: space-between;
   gap: 16px;
   max-width: 1240px;
-  margin-inline: auto;
   padding: max(env(safe-area-inset-top), 18px) var(--gutter) 0 var(--margin-x);
   height: calc(var(--line) * 2 + env(safe-area-inset-top));
 }
@@ -35,7 +34,6 @@
 .section {
   position: relative;
   max-width: 1240px;
-  margin-inline: auto;
   padding: calc(var(--line) * 2.5) var(--gutter) 0 var(--margin-x);
 }
 
@@ -238,7 +236,6 @@
 
 .final {
   max-width: 1240px;
-  margin-inline: auto;
   padding: calc(var(--line) * 3) var(--gutter) calc(var(--line) * 2) var(--margin-x);
   display: flex;
   flex-wrap: wrap;
@@ -277,7 +274,6 @@
 
 .footer {
   max-width: 1240px;
-  margin-inline: auto;
   padding: var(--line) var(--gutter) max(env(safe-area-inset-bottom), var(--line)) var(--margin-x);
   font-size: 0.875rem;
   color: var(--ink-faint);

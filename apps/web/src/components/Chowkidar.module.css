@@ -110,6 +110,30 @@
   animation: blink 5.2s infinite;
 }
 
+.shut path {
+  fill: none;
+  stroke-width: 3 !important;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+
+.closed .eyes {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.closed .shut path {
+  opacity: 1;
+}
+
+.closed .brow {
+  transform: translateY(-2px);
+}
+
+.brow {
+  transition: transform 200ms var(--out);
+}
+
 .brow,
 .nose,
 .mouth {

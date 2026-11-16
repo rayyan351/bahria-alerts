@@ -1,0 +1,88 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(env(safe-area-inset-top), 12px) var(--gutter) 12px var(--margin-x);
+  min-height: calc(var(--line) * 2);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  border-bottom: 1.5px solid var(--rule);
+}
+
+.nav {
+  display: flex;
+  gap: 4px;
+}
+
+.navLink {
+  position: relative;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition: color 200ms;
+}
+
+.navLink:hover {
+  color: var(--ink);
+}
+
+/* The current page is circled in red pen. */
+.navLink[aria-current="page"] {
+  color: var(--ink);
+}
+
+.navLink[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: 1px -2px;
+  border: 2px solid var(--margin);
+  border-radius: 52% 48% 55% 45% / 60% 50% 50% 40%;
+  transform: rotate(-3deg);
+  animation: circle 420ms var(--spring) both;
+}
+
+.main {
+  position: relative;
+  z-index: 1;
+  max-width: 880px;
+  padding: calc(var(--line) * 1.5) var(--gutter) max(env(safe-area-inset-bottom), calc(var(--line) * 2)) var(--margin-x);
+}
+
+@keyframes circle {
+  from {
+    transform: rotate(-12deg) scale(0.6);
+    opacity: 0;
+  }
+}
+
+/* The smallest phones: everything in the bar still fits on one line. */
+@media (max-width: 400px) {
+  .bar {
+    gap: 6px;
+    padding-right: 10px;
+  }
+  .bar > a:first-child {
+    font-size: 1rem;
+  }
+  .nav {
+    gap: 0;
+  }
+  .navLink {
+    padding: 8px 9px;
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .bar > a:first-child svg {
+    display: none;
+  }
+}

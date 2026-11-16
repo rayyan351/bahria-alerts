@@ -1,0 +1,220 @@
+.title {
+  font-size: clamp(2.2rem, 7vw, 3.4rem);
+  line-height: 1;
+  font-weight: 900;
+  font-variation-settings: "wdth" 118;
+  letter-spacing: -0.028em;
+}
+
+.section {
+  margin-top: calc(var(--line) * 1.75);
+  max-width: 40rem;
+}
+
+.h2 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 900;
+  font-variation-settings: "wdth" 110;
+  letter-spacing: -0.015em;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.intro,
+.quiet {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+.after {
+  margin-top: 16px;
+  color: var(--ink-soft);
+}
+
+.row {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+}
+
+/* ---------- Account facts ---------- */
+
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1.5px dashed var(--rule);
+}
+
+.facts dt {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.facts dd:global(.hand) {
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.ok {
+  color: var(--leaf);
+}
+
+.bad {
+  color: var(--margin);
+}
+
+/* ---------- Courses with ballpoint tick boxes ---------- */
+
+.courses {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.courses li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  border-bottom: 1.5px dashed var(--rule);
+}
+
+.courseName {
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid var(--ink);
+  border-radius: 6px 8px 5px 7px;
+  background: var(--white);
+  transition: transform 260ms var(--spring);
+}
+
+.switch:active .box {
+  transform: scale(0.88);
+}
+
+.tick {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--leaf);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 320ms var(--out);
+}
+
+.switch[aria-checked="true"] .tick {
+  stroke-dashoffset: 0;
+}
+
+.switchText {
+  width: 3.6rem;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.switch[aria-checked="true"] .switchText {
+  color: var(--leaf);
+}
+
+/* ---------- Devices ---------- */
+
+.devices {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.devices li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1.5px dashed var(--rule);
+}
+
+.deviceName {
+  font-weight: 700;
+}
+
+.deviceMeta {
+  margin-top: 2px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+/* ---------- Leaving ---------- */
+
+.danger {
+  margin-top: calc(var(--line) * 1.25);
+  padding-top: var(--line);
+  border-top: 1.5px dashed color-mix(in srgb, var(--margin) 45%, transparent);
+}
+
+.deleteForm {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+  border: 2px solid var(--margin);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--margin) 5%, var(--white));
+  line-height: 1.55;
+  animation: open 360ms var(--spring) both;
+}
+
+.phrase {
+  font-family: var(--font-hand);
+  font-size: 1.125rem;
+  color: var(--margin);
+}
+
+@keyframes open {
+  from {
+    transform: scaleY(0.92);
+    opacity: 0;
+  }
+}

@@ -40,7 +40,6 @@
   gap: calc(var(--line) * 1);
   padding-inline: var(--margin-x) var(--gutter);
   max-width: 1240px;
-  margin-inline: auto;
 }
 
 @media (min-width: 900px) {

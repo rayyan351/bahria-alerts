@@ -33,7 +33,8 @@ packages/vault           sealed-box encryption for stored CMS passwords, plus `k
 packages/db              Drizzle schema + SQL migrations (Postgres)
 apps/worker              check cycle, store, email (Resend) + web push digests, schedule, CLI, Neon Function entry (src/function.ts)
 apps/web                 Next.js 16 app (Vercel): API in src/server (plain (Request, deps) => Response functions, tested
-                         without Next), thin route files in src/app/api, service worker public/sw.js. Screens not built yet.
+                         without Next), thin route files in src/app/api, service worker public/sw.js, screens in
+                         src/app (landing, signin, setup, alerts, settings). Design system: apps/web/DESIGN.md.
 neon.ts                  Neon config: `checker` function + day/night schedule triggers + function secrets
 ```
 
@@ -62,6 +63,7 @@ pnpm --filter @bahria-alerts/vault keygen   # new vault key pair (private → wo
 pnpm --filter @bahria-alerts/worker vapid-keys   # web push key pair (both → worker env, public → web app)
 pnpm --filter @bahria-alerts/web dev        # web app on http://localhost:3000 (needs apps/web/.env.local, see .env.example)
 pnpm --filter @bahria-alerts/web build:next # production build
+pnpm --filter @bahria-alerts/web seed:demo  # demo student + alerts on the DEV branch; prints a localhost session token
 neon deploy --env apps/worker/.env   # deploy the function, its secrets and triggers (see note below)
 neon logs query --branch main --source function --since 1h   # function logs (CLI 9.5 has no `neon functions logs`)
 neon triggers list
@@ -109,5 +111,6 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 1. Rule for schema changes that break old code: `pnpm migrate`, then straight away `neon deploy`, just after a :00/:30 trigger. Test the migration on a Neon branch copy first (`neon branches create --name x --parent main`, point DATABASE_URL at it, `pnpm migrate`, `RESEND_API_KEY= pnpm once`, delete the branch).
 2. ✅ Deployed bundle verified (16 Nov 2026): every scheduled run since the deploys logs `Cycle ok` with `accounts` and `pushSent` in the stats, 0 problems. Pages per check: 9 (assignments), 11 every 2 h (+ attendance, results), more every 6 h (+ lecture notes, quizzes).
 3. **Deploy the web app:** `pnpm migrate` (0002 is additive: safe with the running checker), then a Vercel project with root `apps/web`, build command `pnpm --filter @bahria-alerts/web build:next`, region `sin1` (Singapore, next to the DB; unverified whether the Hobby plan allows choosing it), env from `apps/web/.env.example` (CREDENTIALS_PUBLIC_KEY and VAPID_PUBLIC_KEY from `apps/worker/.env`, APP_ORIGIN = the vercel.app URL). Needs the owner to log in to Vercel.
-4. **UI screens.** **The owner wants to trigger his own design skill when design work starts, so tell him before doing UI design.** iPhone needs "Add to Home Screen" before push.
+4. ✅ **UI screens built** (16 Nov 2026) and approved by the owner: "the Chowkidar on an exercise copy" (apps/web/DESIGN.md). Landing, sign-in (he closes his eyes while you type the password), setup (iPhone Home Screen steps, permission, denied, unsupported; a local test notification once on), alerts (grouped by Karachi day, urgent marked in red), settings (course mute, devices, sign out, delete my data), PWA manifest and icons. Checked at 320 to 1440 px. Not yet tested: a real push subscription on a phone (do it after the first deploy).
+   - Local dev: `apps/web/.env.local` points at the schema-only Neon branch `dev` (`br-dark-waterfall-azr633cd`), never production; `seed:demo` refuses any DB with an owner account.
 5. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.

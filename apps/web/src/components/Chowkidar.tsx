@@ -17,7 +17,18 @@ const MUSTACHE = "M110 118 C102 109 86 109 76 120 C82 125 90 127 98 125 C104 124
 const ARM_L = "M66 156 C52 170 46 190 46 212";
 const ARM_R = "M154 156 C168 170 174 190 174 212";
 
-export function Chowkidar({ night = false, whistling = false, className }: { night?: boolean; whistling?: boolean; className?: string | undefined }) {
+export function Chowkidar({
+  night = false,
+  whistling = false,
+  eyesClosed = false,
+  className,
+}: {
+  night?: boolean;
+  whistling?: boolean;
+  /** "I'm not looking": shut while a password is typed. */
+  eyesClosed?: boolean;
+  className?: string | undefined;
+}) {
   const ref = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
@@ -48,7 +59,7 @@ export function Chowkidar({ night = false, whistling = false, className }: { nig
     <svg
       ref={ref}
       viewBox="0 0 220 260"
-      className={[styles.root, whistling ? styles.whistling : "", night ? styles.night : "", className].filter(Boolean).join(" ")}
+      className={[styles.root, whistling ? styles.whistling : "", night ? styles.night : "", eyesClosed ? styles.closed : "", className].filter(Boolean).join(" ")}
       aria-hidden="true"
       focusable="false"
     >
@@ -108,6 +119,10 @@ export function Chowkidar({ night = false, whistling = false, className }: { nig
           <ellipse cx="94" cy="100" rx="4.4" ry="6" className={styles.pupil} />
           <ellipse cx="126" cy="100" rx="4.4" ry="6" className={styles.pupil} />
         </g>
+      </g>
+      <g className={styles.shut}>
+        <path d="M88 101 Q94 106 100 101" />
+        <path d="M120 101 Q126 106 132 101" />
       </g>
       <path d="M86 86 Q94 82 101 85" className={styles.brow} />
       <path d="M119 85 Q126 82 134 86" className={styles.brow} />
