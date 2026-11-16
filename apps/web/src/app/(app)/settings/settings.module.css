@@ -294,7 +294,7 @@
   background: color-mix(in srgb, var(--leaf) 7%, var(--white));
 }
 
-.tick {
+.widgetTick {
   flex: none;
   display: grid;
   place-items: center;
@@ -313,7 +313,7 @@
 }
 
 /* Just connected from the app: the tick is pressed on like a stamp. */
-.widgetNew .tick {
+.widgetNew .widgetTick {
   animation: tick 520ms var(--spring) both;
 }
 

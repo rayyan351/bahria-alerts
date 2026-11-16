@@ -126,7 +126,7 @@ export function WidgetConnect({ widgets, needsApp }: { widgets: Widget[]; needsA
         <ul className={styles.widgets}>
           {list.map((w, i) => (
             <li key={w.id} className={w.id === justConnected ? styles.widgetNew : undefined}>
-              <span className={styles.tick} aria-hidden="true">
+              <span className={styles.widgetTick} aria-hidden="true">
                 ✓
               </span>
               <div className={styles.widgetText}>
