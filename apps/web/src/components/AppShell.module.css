@@ -1,3 +1,24 @@
+/* The signed-in shell: the bar on top, the page on the copy, and (on phones) tabs under the thumb. */
+
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 50;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--white);
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-160%);
+  transition: transform 200ms var(--out);
+}
+
+.skip:focus-visible {
+  transform: none;
+}
+
 .bar {
   position: sticky;
   top: 0;
@@ -14,6 +35,27 @@
   border-bottom: 1.5px solid var(--rule);
 }
 
+.main {
+  position: relative;
+  z-index: 1;
+  max-width: 880px;
+  padding: calc(var(--line) * 1.5) var(--gutter) max(env(safe-area-inset-bottom), calc(var(--line) * 2)) var(--margin-x);
+}
+
+/* Each new page settles in: a short fade and lift, answering the tap that opened it. */
+.page {
+  animation: settle 320ms var(--out) both;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ---------- Top links (big screens) ---------- */
+
 .nav {
   display: flex;
   gap: 4px;
@@ -21,13 +63,22 @@
 
 .navLink {
   position: relative;
-  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
   border-radius: 999px;
   font-weight: 700;
   font-size: 0.9375rem;
   color: var(--ink-soft);
   text-decoration: none;
   transition: color 200ms;
+}
+
+.navLink .tabIcon svg {
+  width: 20px;
+  height: 20px;
 }
 
 .navLink:hover {
@@ -42,18 +93,102 @@
 .navLink[aria-current="page"]::after {
   content: "";
   position: absolute;
-  inset: 1px -2px;
+  inset: 3px -2px;
   border: 2px solid var(--margin);
   border-radius: 52% 48% 55% 45% / 60% 50% 50% 40%;
   transform: rotate(-3deg);
   animation: circle 420ms var(--spring) both;
 }
 
-.main {
+/* ---------- Bottom tabs (phones) ---------- */
+
+.tabs {
+  display: none;
+}
+
+.tabIcon {
   position: relative;
-  z-index: 1;
-  max-width: 880px;
-  padding: calc(var(--line) * 1.5) var(--gutter) max(env(safe-area-inset-bottom), calc(var(--line) * 2)) var(--margin-x);
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 719px) {
+  .nav {
+    display: none;
+  }
+
+  .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 6px max(env(safe-area-inset-right), 8px) max(env(safe-area-inset-bottom), 8px) max(env(safe-area-inset-left), 8px);
+    background: color-mix(in srgb, var(--paper) 92%, transparent);
+    backdrop-filter: blur(12px) saturate(1.3);
+    -webkit-backdrop-filter: blur(12px) saturate(1.3);
+    border-top: 1.5px solid var(--rule);
+    box-shadow: 0 -10px 24px -18px rgb(26 42 108 / 0.35);
+  }
+
+  .main {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom) + var(--line));
+  }
+}
+
+.tab {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 60px;
+  border-radius: 16px;
+  color: var(--ink-soft);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 200ms,
+    transform 220ms var(--spring);
+}
+
+.tab:active {
+  transform: scale(0.92);
+  transition-duration: 80ms;
+}
+
+.tab .tabIcon {
+  width: 52px;
+  height: 34px;
+}
+
+.tabLabel {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.tab[aria-current="page"] {
+  color: var(--ink);
+}
+
+.tab[aria-current="page"] .tabLabel {
+  font-weight: 900;
+}
+
+/* The open tab: its icon circled in red pen, drawn as you tap. */
+.tab[aria-current="page"] .tabIcon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--margin);
+  border-radius: 52% 48% 55% 45% / 60% 50% 50% 40%;
+  background: color-mix(in srgb, var(--highlight) 45%, transparent);
+  transform: rotate(-4deg);
+  animation: circle 420ms var(--spring) both;
+}
+
+.tab svg {
+  position: relative;
 }
 
 @keyframes circle {
@@ -63,23 +198,72 @@
   }
 }
 
-/* The smallest phones: everything in the bar still fits on one line. */
-@media (max-width: 400px) {
-  .bar {
-    gap: 6px;
-    padding-right: 10px;
-  }
-  .bar > a:first-child {
-    font-size: 1rem;
-  }
-  .nav {
-    gap: 0;
-  }
-  .navLink {
-    padding: 8px 9px;
-    font-size: 0.875rem;
+/* ---------- Loading: the page's shape in faint pencil ---------- */
+
+.skeleton {
+  display: grid;
+  gap: 14px;
+  max-width: 40rem;
+}
+
+.skTitle,
+.skLine,
+.skDot,
+.skText > span {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--paper-deep) 0%, color-mix(in srgb, var(--rule) 70%, var(--paper)) 50%, var(--paper-deep) 100%) 0 0 / 200% 100%;
+  animation: pencil 1.4s ease-in-out infinite;
+}
+
+.skTitle {
+  width: min(60%, 320px);
+  height: 44px;
+}
+
+.skLine {
+  width: min(85%, 420px);
+  height: 16px;
+  margin-bottom: 14px;
+}
+
+.skRow {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 12px;
+  padding: 10px 0 14px;
+  border-bottom: 1.5px dashed var(--rule);
+  opacity: calc(1 - var(--i) * 0.2);
+}
+
+.skDot {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.skText {
+  display: grid;
+  gap: 8px;
+}
+
+.skText > span:first-child {
+  width: 40%;
+  height: 12px;
+}
+
+.skText > span:last-child {
+  width: 75%;
+  height: 18px;
+}
+
+@keyframes pencil {
+  to {
+    background-position: -200% 0;
   }
 }
+
+/* ---------- The smallest phones ---------- */
 
 @media (max-width: 359px) {
   .bar > a:first-child svg {

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Chowkidar } from "../../components/Chowkidar";
-import ui from "../../components/ui.module.css";
-import { api, ApiError } from "../../lib/api";
-import { currentSubscription, deviceLabel, isIos, pushState, showWelcome, subscribe, type PushState } from "../../lib/push-client";
+import { Chowkidar } from "../../../components/Chowkidar";
+import ui from "../../../components/ui.module.css";
+import { api, ApiError } from "../../../lib/api";
+import { currentSubscription, deviceLabel, isIos, pushState, showWelcome, subscribe, type PushState } from "../../../lib/push-client";
 import styles from "./setup.module.css";
 
 type State = PushState | "checking" | "working" | "no-keys";

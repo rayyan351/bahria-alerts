@@ -705,7 +705,7 @@ describe("push notifications", () => {
     const sent = pusher.take();
     expect(sent.map((p) => p.endpoint).sort()).toEqual(["https://push.example/laptop", "https://push.example/phone"]);
     const payload = JSON.parse(sent[0]!.message.payload);
-    expect(payload).toEqual({ title: "📝 New assignment (+1 more)", body: expect.stringContaining("COAL Lab: Lab 10"), url: "/alerts" });
+    expect(payload).toEqual({ title: "📝 New assignment (+1 more)", body: expect.stringContaining("COAL Lab: Lab 10"), url: expect.stringMatching(/^\/alerts\?a=[0-9a-f-]{36}$/) });
     expect(sent[0]!.message.payload).not.toContain(SARA);
     expect(r.stats).toMatchObject({ pushSent: 2, emailsSent: 2 }); // the owner still gets email
     expect(recipients(mailer.take())).toEqual(["owner@example.com"]);
@@ -767,7 +767,9 @@ describe("push notifications", () => {
     advance(24 * HOUR); // 2 h left
     await cycle();
     const [p] = pusher.take().filter((x) => x.message.urgency === "high");
-    expect(JSON.parse(p!.message.payload).title).toBe("🚨 Due in 2 hours");
+    const payload = JSON.parse(p!.message.payload);
+    expect(payload.title).toBe("🚨 Due in 2 hours");
+    expect(payload.actions).toEqual([{ action: "lms", title: "Submit on LMS", url: expect.stringMatching(/^https:\/\/lms\.bahria\.edu\.pk\/Student\/Assignments\.php\?s=.+&oc=.+$/) }]);
     expect(p!.message.ttlSeconds).toBe(3 * 3600);
   });
 

@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AppShell } from "../../components/AppShell";
-import ui from "../../components/ui.module.css";
-import { ago } from "../../lib/time";
-import { getAccountStatus } from "../../server/account";
-import { getDeps } from "../../server/deps";
-import { pageSession } from "../../server/page-session";
+import ui from "../../../components/ui.module.css";
+import { ago } from "../../../lib/time";
+import { getAccountStatus } from "../../../server/account";
+import { getDeps } from "../../../server/deps";
+import { pageSession } from "../../../server/page-session";
 import { CourseList, DeleteData, DeviceList, SignOutButton } from "./SettingsParts";
 import styles from "./settings.module.css";
 
@@ -28,7 +27,7 @@ export default async function SettingsPage() {
   const ok = status.status === "active";
 
   return (
-    <AppShell>
+    <>
       <h1 className={styles.title}>Settings</h1>
 
       <section className={styles.section} aria-labelledby="account">
@@ -84,6 +83,6 @@ export default async function SettingsPage() {
           <DeleteData />
         </div>
       </section>
-    </AppShell>
+    </>
   );
 }

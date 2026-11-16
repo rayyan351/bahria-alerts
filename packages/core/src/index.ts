@@ -9,3 +9,7 @@ export {
   CRUNCH_EVERY_MS, CRUNCH_WINDOW_MS, ENROLLMENT_PATTERN, nextPersonalCheckAt, normaliseEnrollment, personalDue, pickFallbackCarrier, planAccountRuns,
   type AccountRun, type AccountStatus, type PlanAccount,
 } from "./accounts.js";
+export {
+  ATTENDANCE_EDGE_HOURS, ATTENDANCE_MIN_PERCENT, attendanceOutlook, formatHours, type AttendanceOutlook, type AttendanceState,
+} from "./attendance.js";
+export { lmsButtonLabel, lmsPageFor } from "./links.js";

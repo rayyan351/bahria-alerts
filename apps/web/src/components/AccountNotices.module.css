@@ -1,0 +1,14 @@
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+  border-color: var(--margin);
+  box-shadow: 3px 4px 0 var(--margin);
+}
+
+.problem p {
+  flex: 1 1 260px;
+}

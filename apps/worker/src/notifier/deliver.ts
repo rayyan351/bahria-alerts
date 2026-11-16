@@ -1,11 +1,13 @@
+import { lmsButtonLabel, lmsPageFor } from "@bahria-alerts/core";
 import { schema, type Db } from "@bahria-alerts/db";
+import { lmsCourseUrl } from "@bahria-alerts/portal-client";
 import { and, asc, eq, inArray, isNotNull, like, lt } from "drizzle-orm";
 import type { Logger } from "../logger.js";
 import type { Mailer } from "./mailer.js";
 import { PushFailure, type Pusher } from "./pusher.js";
 import { renderDigest, renderPush, type RenderOptions } from "./render.js";
 
-const { deliveries, events, pushSubscriptions, users } = schema;
+const { courses, deliveries, events, items, itemStatus, pushSubscriptions, users } = schema;
 
 export const MAX_ATTEMPTS = 5;
 /** A device that failed this many sends in a row (for reasons other than "gone") is dropped. */
@@ -92,6 +94,17 @@ async function flushEmail(db: Db, mailer: Mailer, opts: RenderOptions, log: Logg
   return { sent, failed };
 }
 
+/** The LMS page an event is about, with the button's words. Same rules as the web app's alert buttons. */
+function lmsLink(
+  d: { kind: string; payload: Record<string, unknown>; semesterEncodedId: string | null; courseEncodedId: string | null; itemType: string | null; deadlineAt: Date | null; submitted: boolean | null },
+  now: Date,
+): { label: string; url: string } | null {
+  const page = lmsPageFor(d.kind, d.itemType ?? (typeof d.payload.itemType === "string" ? d.payload.itemType : null));
+  if (!page || !d.semesterEncodedId || !d.courseEncodedId) return null;
+  const deadline = d.deadlineAt ?? (typeof d.payload.deadline === "string" ? new Date(d.payload.deadline) : null);
+  return { label: lmsButtonLabel(page, { kind: d.kind, submitted: d.submitted === true, deadline, now }), url: lmsCourseUrl(page, d.semesterEncodedId, d.courseEncodedId) };
+}
+
 /**
  * One notification per person per check, sent to each of their devices. It counts as delivered when
  * at least one device accepted it. Devices that are gone are deleted; someone left with no device
@@ -99,10 +112,16 @@ async function flushEmail(db: Db, mailer: Mailer, opts: RenderOptions, log: Logg
  */
 async function flushPush(db: Db, pusher: Pusher, opts: RenderOptions, log: Logger): Promise<{ sent: number; failed: number }> {
   const pending = await db
-    .select({ deliveryId: deliveries.id, attempts: deliveries.attempts, userId: deliveries.userId, kind: events.kind, payload: events.payload })
+    .select({
+      deliveryId: deliveries.id, attempts: deliveries.attempts, userId: deliveries.userId, id: events.id, kind: events.kind, payload: events.payload,
+      semesterEncodedId: courses.semesterEncodedId, courseEncodedId: courses.encodedId, itemType: items.type, deadlineAt: items.deadlineAt, submitted: itemStatus.submitted,
+    })
     .from(deliveries)
     .innerJoin(events, eq(deliveries.eventId, events.id))
     .innerJoin(users, eq(deliveries.userId, users.id))
+    .leftJoin(courses, eq(courses.id, events.courseId))
+    .leftJoin(items, eq(items.id, events.itemId))
+    .leftJoin(itemStatus, and(eq(itemStatus.itemId, events.itemId), eq(itemStatus.userId, deliveries.userId)))
     .where(pendingOn("push"))
     .orderBy(asc(events.createdAt));
 
@@ -117,8 +136,9 @@ async function flushPush(db: Db, pusher: Pusher, opts: RenderOptions, log: Logge
       continue;
     }
 
-    const notice = renderPush(group, opts);
-    const message = { payload: JSON.stringify({ title: notice.title, body: notice.body, url: notice.url }), ttlSeconds: notice.ttlSeconds, urgency: notice.urgency };
+    const notice = renderPush(group.map((d) => ({ ...d, lms: lmsLink(d, opts.now) })), opts);
+    const payload = { title: notice.title, body: notice.body, url: notice.url, ...(notice.actions.length ? { actions: notice.actions } : {}) };
+    const message = { payload: JSON.stringify(payload), ttlSeconds: notice.ttlSeconds, urgency: notice.urgency };
     let delivered = false;
     let lastError = "";
     for (const device of devices) {

@@ -1,0 +1,269 @@
+/* Attendance: one row per course on the ruled copy, each with a school-ruler scale and the 75% line in red pen. */
+
+.head {
+  margin-bottom: calc(var(--line) * 0.75);
+}
+
+.title {
+  font-size: clamp(2.2rem, 7vw, 3.4rem);
+  line-height: 1;
+  font-weight: 900;
+  font-variation-settings: "wdth" 118;
+  letter-spacing: -0.028em;
+}
+
+.status {
+  margin-top: 10px;
+  max-width: 36rem;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+.status strong {
+  color: var(--ink);
+}
+
+/* ---------- The verdict, in the teacher's pen ---------- */
+
+.verdict {
+  max-width: 34rem;
+  margin: 4px 0 calc(var(--line) * 0.5);
+  font-size: clamp(1.4rem, 5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.25;
+  animation: write 600ms var(--out) both;
+}
+
+.verdictGood {
+  color: var(--leaf);
+}
+
+.verdictEdge {
+  color: var(--ink);
+}
+
+.verdictEdge,
+.verdictBad {
+  background: linear-gradient(color-mix(in srgb, var(--highlight) 70%, transparent), color-mix(in srgb, var(--highlight) 70%, transparent)) no-repeat 0 88% / 100% 0.42em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.verdictBad {
+  color: var(--margin);
+}
+
+@keyframes write {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* ---------- Courses ---------- */
+
+.courses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 40rem;
+}
+
+.course {
+  --tone: var(--leaf);
+  --bar: var(--leaf);
+  position: relative;
+  padding: 18px 0 20px;
+  border-bottom: 1.5px dashed var(--rule);
+  animation: rise 480ms var(--out) both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+.edge {
+  --tone: var(--ink);
+  --bar: var(--lantern);
+}
+
+.short {
+  --tone: var(--margin);
+  --bar: var(--margin);
+}
+
+.none {
+  --tone: var(--ink-faint);
+  --bar: var(--ink-faint);
+}
+
+/* A teacher's mark in the margin for a course below the line. */
+.short::before {
+  content: "!";
+  position: absolute;
+  left: calc(2px - min(30px, var(--margin-x) - 6px));
+  top: 14px;
+  font-family: var(--font-hand);
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--margin);
+  transform: rotate(8deg);
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.names {
+  min-width: 0;
+}
+
+.courseTitle {
+  font-size: 1.1875rem;
+  font-weight: 800;
+  font-variation-settings: "wdth" 96;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.code {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.percent {
+  flex: none;
+  font-size: clamp(2.25rem, 10vw, 2.875rem);
+  font-weight: 900;
+  font-variation-settings: "wdth" 75;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  color: var(--tone);
+}
+
+.pct {
+  font-size: 0.5em;
+  font-variation-settings: "wdth" 90;
+  margin-left: 1px;
+}
+
+/* The ruler: tick marks every 10%, the present hours filled in, and the 75% line in red pen. */
+.scale {
+  position: relative;
+  height: 18px;
+  margin-top: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(to right, transparent 0 calc(10% - 1.5px), color-mix(in srgb, var(--ink) 22%, transparent) calc(10% - 1.5px) 10%) no-repeat,
+    var(--white);
+  overflow: visible;
+}
+
+.fill {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) * var(--share));
+  border-radius: 999px;
+  background: var(--bar);
+  transform-origin: left center;
+  animation: fill 900ms var(--spring-soft) both;
+  animation-delay: calc(240ms + var(--i) * 90ms);
+}
+
+.minMark {
+  position: absolute;
+  top: -9px;
+  bottom: -7px;
+  left: calc(var(--min) * 100%);
+  width: 2.5px;
+  margin-left: -1.25px;
+  border-radius: 2px;
+  background: var(--margin);
+  transform: rotate(3deg);
+}
+
+.minLabel {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%) rotate(-3deg);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--margin);
+  white-space: nowrap;
+}
+
+.advice {
+  margin-top: 12px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.short .advice {
+  color: #b3261b;
+}
+
+.hours {
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.footnote {
+  max-width: 34rem;
+  margin-top: var(--line);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------- Empty ---------- */
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.emptyGuard {
+  width: 150px;
+}
+
+.emptyTitle {
+  margin-top: 8px;
+  font-family: var(--font-hand);
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.emptyText {
+  max-width: 30rem;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}

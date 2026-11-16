@@ -46,9 +46,24 @@ try {
   const id = (t: string) => courses.find((c) => c.title === t)!.id;
   await db.insert(schema.enrollments).values(courses.map((c) => ({ userId, courseId: c.id, muted: c.title === "Islamic Studies" })));
 
+  // Items the class alerts point at, so the alerts get their LMS buttons; Lab 9 is already submitted.
+  const item = async (course: string, type: string, title: string, deadline: string | null) =>
+    (await db.insert(schema.items).values({ courseId: id(course), type, key: title, title, data: {}, deadlineAt: deadline ? new Date(deadline) : null }).returning())[0]!.id;
+  const items: Record<string, string> = {
+    "Assignment 3: Linked Lists": await item("Data Structures & Algorithms", "assignment", "Assignment 3: Linked Lists", ahead(2 * HOUR + 35 * MIN)),
+    "Lab 10: Pipelining": await item("COAL Lab", "assignment", "Lab 10: Pipelining", ahead(74 * HOUR)),
+    "Assignment 2": await item("Probability & Statistics", "assignment", "Assignment 2", ahead(46 * HOUR)),
+    "Graphs and trees": await item("Discrete Structures", "lecture", "Graphs and trees", null),
+    "Quiz 2": await item("Discrete Structures", "quiz", "Quiz 2", null),
+    "Lab 9: Hazards": await item("COAL Lab", "assignment", "Lab 9: Hazards", ahead(20 * HOUR)),
+    "Quiz 3": await item("Linear Algebra", "quiz", "Quiz 3", null),
+  };
+  await db.insert(schema.itemStatus).values({ userId, itemId: items["Lab 9: Hazards"]!, submitted: true, checkedAt: ago(12 * MIN) });
+
   const ev = (kind: string, createdAt: Date, payload: Record<string, unknown>, course?: string, personal = false) => ({
     kind, createdAt, payload: { ...payload, ...(course ? { courseTitle: course } : {}) },
     audience: personal ? "personal" : "class", userId: personal ? userId : null, courseId: course && !personal ? id(course) : null,
+    itemId: !personal && typeof payload.title === "string" ? (items[payload.title] ?? null) : null,
   });
 
   await db.insert(schema.events).values([
@@ -63,6 +78,18 @@ try {
     ev("file_changed", ago(55 * HOUR), { itemType: "assignment", title: "Lab 9: Hazards", fileName: "Lab9-v2.docx", deadline: ahead(20 * HOUR) }, "COAL Lab"),
     ev("item_created", ago(76 * HOUR), { itemType: "quiz", title: "Quiz 3" }, "Linear Algebra"),
     ev("item_created", ago(80 * HOUR), { itemType: "assignment", title: "Muted course assignment", deadline: ahead(90 * HOUR) }, "Islamic Studies"),
+  ]);
+
+  // Attendance in every state: comfortable, close to 75%, below it, and not marked yet.
+  const att = (courseCode: string, courseTitle: string, presentHours: number, totalHours: number) =>
+    ({ userId, courseCode, courseTitle, presentHours, absentHours: totalHours - presentHours, totalHours, percentage: totalHours ? Math.round((presentHours / totalHours) * 100) : null, updatedAt: ago(12 * MIN) });
+  await db.insert(schema.attendanceSnapshots).values([
+    att("MATH-212", "Linear Algebra", 27, 30),
+    att("MATH-261", "Probability & Statistics", 19.5, 27),
+    att("CSC-221", "Data Structures & Algorithms", 22.5, 28.5),
+    att("CEL-325", "COAL Lab", 24, 24),
+    att("GSC-110", "Discrete Structures", 25.5, 31.5),
+    att("HUM-110", "Islamic Studies", 0, 0),
   ]);
 
   const token = randomBytes(32).toString("base64url");

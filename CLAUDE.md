@@ -34,7 +34,8 @@ packages/db              Drizzle schema + SQL migrations (Postgres)
 apps/worker              check cycle, store, email (Resend) + web push digests, schedule, CLI, Neon Function entry (src/function.ts)
 apps/web                 Next.js 16 app (Vercel): API in src/server (plain (Request, deps) => Response functions, tested
                          without Next), thin route files in src/app/api, service worker public/sw.js, screens in
-                         src/app (landing, signin, setup, alerts, settings). Design system: apps/web/DESIGN.md.
+                         src/app (landing, signin) and src/app/(app) (alerts, attendance, settings, setup: one shared
+                         layout with the tab bar). Design system: apps/web/DESIGN.md.
 neon.ts                  Neon config: `checker` function + day/night schedule triggers + function secrets
 ```
 
@@ -53,7 +54,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 192 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
+pnpm test           # 206 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight
@@ -117,4 +118,9 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
    - Checked live: pages, manifest, icons, `sw.js`, `/api/config`, security headers, foreign `Origin` refused, a malformed enrollment never reaches the CMS. **Not yet checked:** a real sign-in and a real push on a phone.
 4. ✅ **UI screens built** (16 Nov 2026) and approved by the owner: "the Chowkidar on an exercise copy" (apps/web/DESIGN.md). Landing, sign-in (he closes his eyes while you type the password), setup (iPhone Home Screen steps, permission, denied, unsupported; a local test notification once on), alerts (grouped by Karachi day, urgent marked in red), settings (course mute, devices, sign out, delete my data), PWA manifest and icons. Checked at 320 to 1440 px. Not yet tested: a real push subscription on a phone (do it after the first deploy).
    - Local dev: `apps/web/.env.local` points at the schema-only Neon branch `dev` (`br-dark-waterfall-azr633cd`), never production; `seed:demo` refuses any DB with an owner account.
-5. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.
+5. ✅ **Submit buttons and attendance page** (16 Nov 2026, option A; owner chose it over one-tap LMS sign-in, which would have needed the web app to unlock passwords):
+   - Alerts get one button each: "Submit on LMS" (open assignment, not submitted), "Open on LMS", "Open lecture notes", "Open quiz on LMS", "See the solution", "See your attendance", "Sign in again", "Open the CMS". LMS links are the course page (`lmsCourseUrl` in portal-client: `?s=<semester>&oc=<course>`, both class-wide). **Verified 16 Nov 2026:** without an LMS session the LMS redirects to the CMS home page, so the link only opens directly while the student is still signed in to the LMS; a one-time tip says so.
+   - Push: a tap opens `/alerts?a=<event id>` (scrolled to and highlighted); a notification with a single alert also carries an `actions` button with the LMS link (Android/desktop only; iPhones ignore buttons). Needs the worker redeployed (`neon deploy`) to take effect.
+   - Attendance page `/attendance` + `GET /api/attendance`: per course, % (rounded down), hours they can still miss or must attend in a row for 75% (`attendanceOutlook` in core; Bahria's minimum is 75%, confirmed by the owner). Weakest course first.
+   - Navigation: Alerts / Attendance / Settings as bottom tabs on phones, top links on big screens.
+6. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import ui from "../../components/ui.module.css";
-import { api, ApiError } from "../../lib/api";
-import { currentSubscription } from "../../lib/push-client";
-import type { AccountStatus } from "../../server/account";
+import ui from "../../../components/ui.module.css";
+import { api, ApiError } from "../../../lib/api";
+import { currentSubscription } from "../../../lib/push-client";
+import type { AccountStatus } from "../../../server/account";
 import styles from "./settings.module.css";
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : "Something went wrong. Please try again.");

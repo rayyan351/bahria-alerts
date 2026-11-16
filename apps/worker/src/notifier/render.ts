@@ -5,6 +5,10 @@ export const LMS_URL = "https://cms.bahria.edu.pk/Logins/Student/Login.aspx";
 export interface RenderableEvent {
   kind: string;
   payload: Record<string, unknown>;
+  /** The event's id: a tap on the notification opens the alerts page on it. */
+  id?: string;
+  /** Where the thing lives on the LMS, and what the button says ("Submit on LMS"). */
+  lms?: { label: string; url: string } | null;
 }
 
 export interface RenderOptions {
@@ -19,8 +23,8 @@ const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** Urgent things first: reminders, then deadline changes, then everything else in arrival order. */
 const PRIORITY: Record<string, number> = { reminder_3h: 0, reminder_24h: 1, account_paused: 2, survey_lock: 3, deadline_changed: 4, item_created: 5 };
 
-const describeAll = (events: RenderableEvent[], opts: RenderOptions) =>
-  [...events].sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9)).map((e) => describe(e, opts));
+const byPriority = (events: RenderableEvent[]) => [...events].sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9));
+const describeAll = (events: RenderableEvent[], opts: RenderOptions) => byPriority(events).map((e) => describe(e, opts));
 
 const clip = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
 
@@ -31,6 +35,11 @@ export interface PushNotice {
   title: string;
   body: string;
   url: string;
+  /**
+   * Buttons inside the notification (Android and desktop Chrome; iPhones show none, and a tap opens
+   * the alert, which has the same button). Only for a single alert, so a button is never ambiguous.
+   */
+  actions: { action: "lms"; title: string; url: string }[];
   /** Seconds a push service keeps trying an offline phone. A reminder is useless after its deadline. */
   ttlSeconds: number;
   urgency: "normal" | "high";
@@ -38,7 +47,9 @@ export interface PushNotice {
 
 /** One short notification for everything a person gets in one check. Plain text: no HTML in notifications. */
 export function renderPush(events: RenderableEvent[], opts: RenderOptions): PushNotice {
-  const lines = describeAll(events, opts);
+  const sorted = byPriority(events);
+  const lines = sorted.map((e) => describe(e, opts));
+  const top = sorted[0]!;
   const first = lines[0]!;
   const where = (l: Line) => (l.course ? `${l.course}: ` : "");
 
@@ -55,7 +66,9 @@ export function renderPush(events: RenderableEvent[], opts: RenderOptions): Push
 
   const urgent = events.some((e) => e.kind === "reminder_3h");
   const reminder = urgent || events.some((e) => e.kind === "reminder_24h");
-  return { title: clip(title, 100), body: clip(body, 500), url: ALERTS_PATH, ttlSeconds: reminder ? 3 * 3600 : 24 * 3600, urgency: urgent ? "high" : "normal" };
+  const url = top.id ? `${ALERTS_PATH}?a=${encodeURIComponent(top.id)}` : ALERTS_PATH;
+  const actions = events.length === 1 && top.lms ? [{ action: "lms" as const, title: clip(top.lms.label, 30), url: top.lms.url }] : [];
+  return { title: clip(title, 100), body: clip(body, 500), url, actions, ttlSeconds: reminder ? 3 * 3600 : 24 * 3600, urgency: urgent ? "high" : "normal" };
 }
 
 export function renderDigest(events: RenderableEvent[], opts: RenderOptions): { subject: string; text: string; html: string } {

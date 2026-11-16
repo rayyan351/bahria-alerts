@@ -21,21 +21,6 @@
   color: var(--ink);
 }
 
-.problem {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-  margin-bottom: 18px;
-  border-color: var(--margin);
-  box-shadow: 3px 4px 0 var(--margin);
-}
-
-.problem p {
-  flex: 1 1 260px;
-}
-
 .prompt {
   display: flex;
   flex-wrap: wrap;
@@ -161,6 +146,101 @@
   line-height: 1.5;
   color: var(--ink-soft);
   overflow-wrap: anywhere;
+}
+
+/* ---------- What to do about an alert ---------- */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 12px;
+}
+
+.action {
+  min-height: 46px;
+}
+
+/* A teacher's stamp: the CMS showed this student had handed it in. */
+.stamp {
+  display: inline-block;
+  padding: 2px 12px 0;
+  border: 2px solid var(--leaf);
+  border-radius: 10px;
+  color: var(--leaf);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.6;
+  transform: rotate(-4deg);
+}
+
+/* Opened from a notification: swept with a highlighter, which fades after a while. */
+.item {
+  scroll-margin: calc(var(--line) * 3) 0 calc(var(--line) * 4);
+}
+
+.focus::before {
+  content: "";
+  position: absolute;
+  inset: 2px -6px 2px -12px;
+  z-index: -1;
+  border-radius: 6px 14px 8px 12px;
+  background: color-mix(in srgb, var(--highlight) 55%, transparent);
+  transform-origin: left center;
+  animation:
+    sweep 620ms var(--out) 280ms both,
+    fade 1.2s ease 6s forwards;
+}
+
+@keyframes sweep {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes fade {
+  to {
+    opacity: 0.25;
+  }
+}
+
+/* ---------- The one-time tip about the LMS buttons ---------- */
+
+.tip {
+  position: relative;
+  margin-top: 14px;
+  padding: 10px 14px 12px;
+  max-width: 30rem;
+  background: var(--sticky);
+  border-radius: 2px 2px 14px 2px;
+  box-shadow: 0 10px 18px -14px rgb(26 42 108 / 0.45), 0 1px 0 var(--sticky-edge);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  transform: rotate(-0.5deg);
+  animation: ink 520ms var(--out) 400ms both;
+}
+
+.tipTitle {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--margin);
+}
+
+.tipClose {
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--white);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tipClose:hover {
+  background: var(--highlight);
 }
 
 .more {

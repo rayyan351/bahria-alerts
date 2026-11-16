@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
+import { getAttendance } from "./attendance.js";
 import type { WebDeps } from "./deps.js";
 import { assertSameOrigin, clientIp, errorResponse, HttpError, json, readJson } from "./http.js";
 import { removeDevice, subscribeDevice, subscribeInput, unsubscribeInput } from "./push.js";
@@ -110,6 +111,12 @@ export const unsubscribe = route(
 export const alerts = route(async (req, deps) => {
   const s = await requireSession(deps, req);
   return json(await listAlerts(deps, s.userId, new URL(req.url).searchParams.get("cursor")));
+});
+
+/** GET /api/attendance: your attendance per course, with what it means for the 75% rule. */
+export const attendance = route(async (req, deps) => {
+  const s = await requireSession(deps, req);
+  return json(await getAttendance(deps, s.userId));
 });
 
 /** GET /api/config: public settings the browser needs. */

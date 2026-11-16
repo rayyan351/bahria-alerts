@@ -351,6 +351,88 @@ describe("the alerts page", () => {
   });
 });
 
+describe("buttons on alerts", () => {
+  it("links each alert to its LMS course page, and says Submit only while there is something to submit", async () => {
+    const sara = await signedIn();
+    const [coal] = await handle.db.insert(schema.courses).values({ semesterCode: "20263", semesterEncodedId: "MjAyNjM=", offeredCourseId: "151745", encodedId: "MTUxNzQ1", title: "COAL Lab" }).returning();
+    await handle.db.insert(schema.enrollments).values({ userId: sara.userId, courseId: coal!.id });
+    const item = async (key: string, type: string, deadlineAt: Date | null) =>
+      (await handle.db.insert(schema.items).values({ courseId: coal!.id, type, key, title: key, data: {}, deadlineAt }).returning())[0]!.id;
+    const open = await item("open", "assignment", new Date(clock.getTime() + DAY));
+    const done = await item("done", "assignment", new Date(clock.getTime() + DAY));
+    const late = await item("late", "assignment", new Date(clock.getTime() - DAY));
+    const notes = await item("notes", "lecture", null);
+    await handle.db.insert(schema.itemStatus).values({ userId: sara.userId, itemId: done, submitted: true, checkedAt: clock });
+
+    const at = (n: number) => new Date(clock.getTime() - n * MIN);
+    await handle.db.insert(schema.events).values([
+      { kind: "item_created", audience: "class", courseId: coal!.id, itemId: open, payload: { itemType: "assignment", title: "open" }, createdAt: at(1) },
+      { kind: "item_created", audience: "class", courseId: coal!.id, itemId: done, payload: { itemType: "assignment", title: "done" }, createdAt: at(2) },
+      { kind: "deadline_changed", audience: "class", courseId: coal!.id, itemId: late, payload: { title: "late" }, createdAt: at(3) },
+      { kind: "files_added", audience: "class", courseId: coal!.id, itemId: notes, payload: { title: "notes" }, createdAt: at(4) },
+      { kind: "item_removed", audience: "class", courseId: coal!.id, payload: { title: "gone" }, createdAt: at(5) },
+      { kind: "attendance_marked", audience: "personal", userId: sara.userId, payload: {}, createdAt: at(6) },
+      { kind: "account_paused", audience: "personal", userId: sara.userId, payload: { reason: "wrong_password" }, createdAt: at(7) },
+    ]);
+
+    const res = await body(await api.alerts(req("GET", "/api/alerts", { cookie: sara.cookie }), deps, {}));
+    const by = Object.fromEntries(res.alerts.map((a: any) => [a.payload.title ?? a.kind, a]));
+    const lms = "https://lms.bahria.edu.pk/Student";
+    expect(by.open.action).toEqual({ label: "Submit on LMS", href: `${lms}/Assignments.php?s=MjAyNjM%3D&oc=MTUxNzQ1`, external: true, primary: true });
+    expect(by.open.submitted).toBe(false);
+    expect(by.done.action).toMatchObject({ label: "Open on LMS", primary: false });
+    expect(by.done.submitted).toBe(true);
+    expect(by.late.action).toMatchObject({ label: "Open on LMS", primary: false });
+    expect(by.notes.action).toMatchObject({ label: "Open lecture notes", href: `${lms}/LectureNotes.php?s=MjAyNjM%3D&oc=MTUxNzQ1` });
+    expect(by.gone.action).toBeNull();
+    expect(by.attendance_marked.action).toEqual({ label: "See your attendance", href: "/attendance", external: false, primary: false });
+    expect(by.account_paused.action).toEqual({ label: "Sign in again", href: "/signin", external: false, primary: true });
+  });
+
+  it("someone else's submission never shows as yours", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    const [c] = await handle.db.insert(schema.courses).values({ semesterCode: "20263", semesterEncodedId: "s", offeredCourseId: "1", encodedId: "o", title: "C" }).returning();
+    await handle.db.insert(schema.enrollments).values([{ userId: sara.userId, courseId: c!.id }, { userId: ali.userId, courseId: c!.id }]);
+    const [it1] = await handle.db.insert(schema.items).values({ courseId: c!.id, type: "assignment", key: "1", title: "A1", data: {} }).returning();
+    await handle.db.insert(schema.itemStatus).values({ userId: ali.userId, itemId: it1!.id, submitted: true, checkedAt: clock });
+    await handle.db.insert(schema.events).values({ kind: "item_created", audience: "class", courseId: c!.id, itemId: it1!.id, payload: { title: "A1" } });
+
+    const [a] = (await body(await api.alerts(req("GET", "/api/alerts", { cookie: sara.cookie }), deps, {}))).alerts;
+    expect(a).toMatchObject({ submitted: false, action: { label: "Submit on LMS" } });
+  });
+});
+
+describe("attendance", () => {
+  it("shows your own courses, weakest first, with what each means for the 75% rule", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    await handle.db.update(schema.portalAccounts).set({ lastCheckedAt: clock }).where(eq(schema.portalAccounts.userId, sara.userId));
+    const row = (userId: string, courseCode: string, presentHours: number, totalHours: number) =>
+      ({ userId, courseCode, courseTitle: `${courseCode} title`, presentHours, absentHours: totalHours - presentHours, totalHours, percentage: null });
+    await handle.db.insert(schema.attendanceSnapshots).values([
+      row(sara.userId, "SAFE", 27, 30), row(sara.userId, "SHORT", 19.5, 27), row(sara.userId, "EDGE", 15, 20), row(sara.userId, "NEW", 0, 0), row(ali.userId, "ALI-ONLY", 1, 10),
+    ]);
+
+    const res = await body(await api.attendance(req("GET", "/api/attendance", { cookie: sara.cookie }), deps, {}));
+    expect(res.minPercent).toBe(75);
+    expect(res.checkedAt).toBe(clock.toISOString());
+    expect(res.courses.map((c: any) => [c.code, c.state, c.percent, c.canMissHours, c.needHours])).toEqual([
+      ["SHORT", "short", 72.2, 0, 3], ["EDGE", "edge", 75, 0, 0], ["SAFE", "safe", 90, 6, 0], ["NEW", "none", null, 0, 0],
+    ]);
+    expect(res.counts).toEqual({ safe: 1, edge: 1, short: 1, none: 1 });
+    expect(JSON.stringify(res)).not.toMatch(/ALI-ONLY/);
+  });
+
+  it("is empty before the first check, and needs you signed in", async () => {
+    const sara = await signedIn();
+    expect(await body(await api.attendance(req("GET", "/api/attendance", { cookie: sara.cookie }), deps, {}))).toEqual({
+      minPercent: 75, checkedAt: null, courses: [], counts: { safe: 0, edge: 0, short: 0, none: 0 },
+    });
+    expect((await api.attendance(req("GET", "/api/attendance"), deps, {})).status).toBe(401);
+  });
+});
+
 describe("public config", () => {
   it("hands the browser the push public key", async () => {
     expect(await body(await api.config(req("GET", "/api/config"), deps, {}))).toEqual({ vapidPublicKey: "BPublicVapidKey" });

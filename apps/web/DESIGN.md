@@ -53,6 +53,39 @@ line, all text in ballpoint-blue ink (never black). Alerts are sticky notes slap
 - Alert wording comes from `describeEvent` in `@bahria-alerts/core`, the same code that words
   emails and push notifications.
 
+## Navigation (signed in)
+
+- Three places, each an icon plus a word, never an icon alone: **Alerts**, **Attendance**, **Settings**.
+- Phones (below 720 px): big tabs under the thumb, 60 px tall; the open tab's icon is circled in red
+  pen on a highlighter dot. Big screens: the same three along the top, the open one circled.
+- The signed-in screens share one layout (`src/app/(app)/layout.tsx`), so the bar and tabs never
+  reload; each page settles in (`template.tsx`), and a pencil-sketch skeleton shows at once on tap
+  (`loading.tsx`).
+- Writing for everyone: one main button per alert, labelled with what it does ("Submit on LMS",
+  "Open lecture notes", "See your attendance"); plain sentences that say what to do next.
+
+## Alerts: buttons and opening from a notification
+
+- Each alert gets at most one button (`alertAction` in `src/server/alerts.ts`). Solid ink when it is
+  the thing to do now (an open assignment not yet submitted, a paused account); outlined otherwise.
+  LMS and CMS links open in a new tab and carry a small "opens elsewhere" icon.
+- "Submitted ✓" is a green teacher's stamp, from the student's own submission state.
+- A tap on a notification opens `/alerts?a=<id>`: that alert scrolls into view and is swept with a
+  highlighter, which fades after a few seconds. The address is tidied back to `/alerts`.
+- Under the first LMS button, a one-time sticky note explains that the LMS may send them to the CMS
+  sign-in first ("Got it" hides it for good, per browser).
+
+## Attendance
+
+- One row per course on the ruled copy, weakest first. A big condensed percentage, coloured by
+  state: leaf (fine), ink with an amber bar (close to 75%), red pen (below 75%) with a "!" mark in
+  the margin.
+- The memorable bit: a **school-ruler scale** (ticks every 10%) with present hours filled in and the
+  75% line drawn in red pen with a handwritten "75%". The bars fill one after another on load.
+- Under it, one plain sentence: how many hours they can still miss, or must attend in a row to get
+  back (`attendanceOutlook` in `@bahria-alerts/core`; half-hours, rounded safely), then the raw hours.
+- A one-line verdict in the teacher's pen at the top ("Every course is above 75%. Well done.").
+
 ## Responsive
 
 - Phones first. Below 900 px the hero becomes headline → compact scene (bubble and note left,

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import ui from "../../components/ui.module.css";
-import { pushState, type PushState } from "../../lib/push-client";
+import ui from "../../../components/ui.module.css";
+import { pushState, type PushState } from "../../../lib/push-client";
 import styles from "./alerts.module.css";
 
 /** A nudge, only when this phone could get notifications but doesn't yet. */
