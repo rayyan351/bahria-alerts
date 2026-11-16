@@ -63,7 +63,7 @@ export function SignInForm() {
       const res = await api<{ isNew: boolean }>("/api/session", { method: "POST", body: { enrollment: value, password, campusId } });
       setDone(true);
       setPassword("");
-      router.replace(res.isNew ? "/setup" : "/alerts");
+      router.replace(res.isNew ? "/setup" : "/today");
       router.refresh();
     } catch (err) {
       const e2 = err instanceof ApiError ? err : new ApiError(0, "UNEXPECTED", "Something went wrong. Please try again.");

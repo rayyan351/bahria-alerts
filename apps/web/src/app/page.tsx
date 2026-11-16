@@ -63,7 +63,7 @@ const QUESTIONS: { q: string; a: string }[] = [
 ];
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ at?: string }> }) {
-  if (await pageSession()) redirect("/alerts");
+  if (await pageSession()) redirect("/today");
   // Development only: ?at=2026-11-16T10:00:00Z previews the page at another time of day.
   const at = process.env.NODE_ENV === "development" ? (await searchParams).at : undefined;
   const preview = at && !Number.isNaN(Date.parse(at)) ? new Date(at) : undefined;

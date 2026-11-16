@@ -1,6 +1,6 @@
 import {
   diffAttendance, diffItems, diffResults, keyResults, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
-  observeQuiz, pickFallbackCarrier, planAccountRuns, planReminders, scheduleFromCredits, scheduleFromSlots, slotsForCourse,
+  nextAfterClassCheck, observeQuiz, pickFallbackCarrier, planAccountRuns, planReminders, scheduleFromCredits, scheduleFromSlots, slotsForCourse,
   type AccountRun, type CourseSchedule, type ItemType, type ObservedItem,
 } from "@bahria-alerts/core";
 import { schema, type Db } from "@bahria-alerts/db";
@@ -16,7 +16,7 @@ import {
   saveEnrollments, saveItemStatus, setState, submittedBy, updateAccount, upsertCourse, type Account, type Course, type User,
 } from "./store.js";
 
-const { attendanceSnapshots, checkRuns, resultSnapshots } = schema;
+const { attendanceSnapshots, checkRuns, resultSnapshots, timetableClasses } = schema;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 /** The timetable barely changes, so it is read at most once a day per student (one extra CMS page). */
@@ -331,10 +331,12 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
     if (locked) personalOk = false;
   }
 
+  // Next personal check: the regular one, or sooner, 15 minutes after their next class ends.
+  const afterClass = run.personal ? nextAfterClassCheck(await db.select().from(timetableClasses).where(eq(timetableClasses.userId, a.userId)), now) : null;
   await updateAccount(
     db,
     a.userId,
-    { lastErrorCode: lastError, ...(run.personal ? { nextCheckAt: nextPersonalCheckAt(now), ...(personalOk ? { lastCheckedAt: now } : {}) } : {}) },
+    { lastErrorCode: lastError, ...(run.personal ? { nextCheckAt: nextPersonalCheckAt(now, afterClass), ...(personalOk ? { lastCheckedAt: now } : {}) } : {}) },
     now,
   );
 }
@@ -476,6 +478,21 @@ async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): 
       await tx.insert(attendanceSnapshots).values({ userId, courseCode: r.courseCode, ...values }).onConflictDoUpdate({ target: [attendanceSnapshots.userId, attendanceSnapshots.courseCode], set: values });
     }
     for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload });
+
+    // A fresh timetable replaces their stored class times (for the Today screen and after-class checks).
+    if (slots) {
+      const codeOf = new Map<CmsTimetableClass, string>();
+      for (const r of rows) for (const s of slotsForCourse(r, slots)) codeOf.set(s, r.courseCode);
+      await tx.delete(timetableClasses).where(eq(timetableClasses.userId, userId));
+      if (slots.length > 0) {
+        await tx.insert(timetableClasses).values(
+          slots.map((s) => ({
+            userId, weekDay: s.weekDay, startMinute: s.startMinute, minutes: s.minutes, offeredCourseId: s.offeredCourseId,
+            courseTitle: s.courseTitle, courseCode: codeOf.get(s) ?? null, room: s.room,
+          })),
+        );
+      }
+    }
     return found.length;
   });
 }

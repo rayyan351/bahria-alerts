@@ -76,12 +76,12 @@ describe("parseTimetable (reconstructed fixture)", () => {
   it("reads each class: course, day, start and length, from the hidden JSON field", () => {
     expect(t.semester).toBe("Fall-2026");
     expect(t.classes).toHaveLength(5);
-    expect(t.classes[0]).toEqual({ offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "BS (AI)-3 (A) Morning", weekDay: 1, startMinute: 690, minutes: 60 });
+    expect(t.classes[0]).toEqual({ offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "BS (AI)-3 (A) Morning", weekDay: 1, startMinute: 690, minutes: 60, room: "ROOM-1" });
     expect(t.classes[3]).toMatchObject({ courseTitle: "Data Structures & Algorithm Lab", startMinute: 510, minutes: 180 });
   });
 
-  it("keeps no teacher names or rooms", () => {
-    expect(JSON.stringify(t)).not.toMatch(/TEACHER|ROOM|BLOCK/);
+  it("keeps no teacher names", () => {
+    expect(JSON.stringify(t)).not.toMatch(/TEACHER|BLOCK/);
   });
 
   it("an empty timetable is fine; a changed page is LAYOUT_CHANGED", () => {

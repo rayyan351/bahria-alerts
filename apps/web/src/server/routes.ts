@@ -2,6 +2,7 @@ import { z } from "zod";
 import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
 import { getAttendance } from "./attendance.js";
+import { getToday } from "./today.js";
 import type { WebDeps } from "./deps.js";
 import { assertSameOrigin, clientIp, errorResponse, HttpError, json, readJson } from "./http.js";
 import { removeDevice, subscribeDevice, subscribeInput, unsubscribeInput } from "./push.js";
@@ -117,6 +118,12 @@ export const alerts = route(async (req, deps) => {
 export const attendance = route(async (req, deps) => {
   const s = await requireSession(deps, req);
   return json(await getAttendance(deps, s.userId));
+});
+
+/** GET /api/today: today's classes, whether each was marked, and the next day with classes. */
+export const today = route(async (req, deps) => {
+  const s = await requireSession(deps, req);
+  return json(await getToday(deps, s.userId));
 });
 
 /** GET /api/config: public settings the browser needs. */

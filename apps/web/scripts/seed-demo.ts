@@ -95,6 +95,35 @@ try {
     att("HSS 219", "Civic & Community Engagement", 0, 0, 2, null, null), // nothing yet; credits stand in
   ]);
 
+  // A timetable around the current time, so Today shows every state: a class marked present, one finished
+  // but not marked yet, one on now, one later; and tomorrow's classes.
+  const local = new Date(now.getTime() + 5 * HOUR);
+  const weekDay = local.getUTCDay() === 0 ? 7 : local.getUTCDay();
+  const minute = Math.floor((local.getUTCHours() * 60 + local.getUTCMinutes()) / 15) * 15;
+  const midnight = new Date(now.getTime() - (local.getUTCHours() * 60 + local.getUTCMinutes()) * MIN - local.getUTCSeconds() * 1000 - local.getUTCMilliseconds());
+  const slot = (day: number, start: number, minutes: number, courseCode: string, courseTitle: string, room: string) =>
+    ({ userId, weekDay: day, startMinute: start, minutes, offeredCourseId: courseCode, courseTitle, courseCode, room });
+  const today = [
+    slot(weekDay, minute - 270, 180, "CSL 221", "Data Structures & Algorithm Lab", "Lab-3"),
+    slot(weekDay, minute - 75, 60, "ENG 134", "Communication Skills", "E-204"),
+    slot(weekDay, minute - 15, 60, "GSC 121", "Linear Algebra", "E-307"),
+    slot(weekDay, minute + 60, 60, "CEN 323", "Computer Organization & Assembly Language", "E-106"),
+  ].filter((c) => c.startMinute >= 0 && c.startMinute + c.minutes <= 24 * 60);
+  const tomorrow = (weekDay % 7) + 1;
+  await db.insert(schema.timetableClasses).values([
+    ...today,
+    slot(tomorrow, 8 * 60 + 30, 120, "CSC 221", "Data Structures & Algorithm", "E-106"),
+    slot(tomorrow, 10 * 60 + 30, 60, "GSC 121", "Linear Algebra", "E-307"),
+    slot(tomorrow, 11 * 60 + 30, 60, "GSC 121", "Linear Algebra", "E-307"),
+  ]);
+  const lab = today.find((c) => c.courseCode === "CSL 221");
+  if (lab) {
+    await db.insert(schema.events).values({
+      kind: "attendance_marked", audience: "personal", userId, createdAt: new Date(midnight.getTime() + (lab.startMinute + lab.minutes + 10) * MIN),
+      payload: { courseCode: "CSL 221", courseTitle: "Data Structures & Algorithm Lab", presentDelta: 3, absentDelta: 0, presentHours: 27, absentHours: 3, totalHours: 30 },
+    });
+  }
+
   const token = randomBytes(32).toString("base64url");
   await db.insert(schema.sessions).values({ tokenHash: createHash("sha256").update(token).digest("hex"), userId, expiresAt: new Date(now.getTime() + 7 * 24 * HOUR), userAgent: "seed-demo" });
 

@@ -34,7 +34,7 @@ packages/db              Drizzle schema + SQL migrations (Postgres)
 apps/worker              check cycle, store, email (Resend) + web push digests, schedule, CLI, Neon Function entry (src/function.ts)
 apps/web                 Next.js 16 app (Vercel): API in src/server (plain (Request, deps) => Response functions, tested
                          without Next), thin route files in src/app/api, service worker public/sw.js, screens in
-                         src/app (landing, signin) and src/app/(app) (alerts, attendance, settings, setup: one shared
+                         src/app (landing, signin) and src/app/(app) (today, alerts, attendance, settings, setup: one shared
                          layout with the tab bar). Design system: apps/web/DESIGN.md.
 neon.ts                  Neon config: `checker` function + day/night schedule triggers + function secrets
 ```
@@ -55,7 +55,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 216 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
+pnpm test           # 227 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight
@@ -124,5 +124,6 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
    - Weekly hours come from the student's **CMS timetable** (`/Sys/Student/CourseRegistration/TimeTable.aspx`, verified live 16 Nov 2026: JSON in the hidden field `BodyPH_hfCalendarJson`, 96 x 15-minute `timeSlot`s; titles match the attendance page's "Offered Course Title" exactly). The checker reads it at most once a day per student; back-to-back slots count as one class. If it can't be read, the last known hours stay, else credit hours stand in (theory = credits h/week, lab = 3 h per credit; both matched the live timetable). Stored on `attendance_snapshots` (migration 0003).
    - Attendance alerts say "Missed X of the Y hours allowed this semester. Z left." The old "below 75% so far" warning is gone (unfair early in the semester).
    - Alert buttons: only in-app next steps ("See your attendance", "Sign in again", "Open the CMS" for surveys). **LMS "Submit" links were built and removed at the owner's request**: without an LMS session the LMS sends you to the CMS home page, so they saved nothing. "Submitted ✓" stamps stay. A tap on a notification opens `/alerts?a=<event id>`, scrolled to and highlighted.
-   - Navigation: Alerts / Attendance / Settings as bottom tabs on phones, top links on big screens.
+   - Navigation: Today / Alerts / Attendance / Settings as bottom tabs on phones, top links on big screens.
+   - ✅ **Today screen** (`/today`, `GET /api/today`; the app now opens here): the student's classes today from their timetable (`timetable_classes`, migration 0004, replaced on each daily timetable read; rooms kept, teacher names not), the class on now, and for each finished class "Present ✓ / Marked absent ✗ / Not marked yet" (`markFor` in core: attendance changes found after the class started). The checker now also re-reads a student's attendance 15 minutes after each of their classes ends (`nextAfterClassCheck`), so marks show up soon after class. Home-screen widgets aren't possible for web apps on iPhone/Android; a Windows 11 widgets-board card (Edge, experimental) is a possible later step.
 6. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.

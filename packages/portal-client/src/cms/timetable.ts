@@ -8,7 +8,7 @@ import { cleanText } from "../parse/table.js";
  *   { semester: "Fall-2026", eventsData: [{ weekDay: 1..7, timeSlot: "0…01111…0", timing: "09:30 AM - 10:30 AM",
  *     data: { offeredCourseID: 151745, courseTitle, className, facultyMemberName, roomName, … } }] }
  * `timeSlot` is 96 characters, one per 15 minutes of the day; the 1s are the class.
- * Only what the attendance rule needs is kept: no teacher names, no rooms.
+ * Kept: what the attendance rule and the Today screen need, including the room (class-wide). Teacher names are dropped.
  */
 
 const FIELD_ID = "BodyPH_hfCalendarJson";
@@ -26,6 +26,8 @@ export interface CmsTimetableClass {
   /** Minutes after midnight, Pakistan time. */
   startMinute: number;
   minutes: number;
+  /** e.g. "E-307". Null when the timetable shows none. */
+  room: string | null;
 }
 
 export interface CmsTimetable {
@@ -68,6 +70,7 @@ export function parseTimetable(html: string): CmsTimetable {
       weekDay,
       startMinute: first * 15,
       minutes: count * 15,
+      room: typeof d.roomName === "string" && d.roomName.trim() ? cleanText(d.roomName) : null,
     };
   });
   return { semester: typeof json.semester === "string" ? json.semester : "", classes };

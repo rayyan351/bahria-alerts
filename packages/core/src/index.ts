@@ -13,3 +13,7 @@ export {
   ATTENDANCE_MIN_PERCENT, attendanceOutlook, formatHours, scheduleFromCredits, scheduleFromSlots, SEMESTER_WEEKS, slotsForCourse,
   type AttendanceOutlook, type AttendanceState, type CourseSchedule, type TimetableSlot,
 } from "./attendance.js";
+export {
+  AFTER_CLASS_CHECK_MS, markFor, nextAfterClassCheck, nextClassDay, pktDay, sittingsOn,
+  type ClassSlot, type MarkEvent, type MarkState, type Sitting, type SittingMark,
+} from "./today.js";

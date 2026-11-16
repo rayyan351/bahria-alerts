@@ -55,7 +55,8 @@ line, all text in ballpoint-blue ink (never black). Alerts are sticky notes slap
 
 ## Navigation (signed in)
 
-- Three places, each an icon plus a word, never an icon alone: **Alerts**, **Attendance**, **Settings**.
+- Four places, each an icon plus a word, never an icon alone: **Today**, **Alerts**, **Attendance**,
+  **Settings**. The app opens on Today.
 - Phones (below 720 px): big tabs under the thumb, 60 px tall; the open tab's icon is circled in red
   pen on a highlighter dot. Big screens: the same three along the top, the open one circled.
 - The signed-in screens share one layout (`src/app/(app)/layout.tsx`), so the bar and tabs never
@@ -72,6 +73,19 @@ line, all text in ballpoint-blue ink (never black). Alerts are sticky notes slap
 - "Submitted ✓" is a green teacher's stamp, from the student's own submission state.
 - A tap on a notification opens `/alerts?a=<id>`: that alert scrolls into view and is swept with a
   highlighter, which fades after a few seconds. The address is tidied back to `/alerts`.
+
+## Today
+
+- The day as a **timeline down the ruled page**: start times on the left (condensed, tabular), a
+  dashed ballpoint line with one dot per class (filled when done, a beating red dot for the class on
+  now), and the class itself on the right with its room.
+- The class on now is swept with the highlighter and has a thin progress bar.
+- A finished class gets the teacher's stamp: green "Present ✓", red "Marked absent ✗", or a faint
+  dashed "Not marked yet" with when the next check is. Under each, a quiet link with the course's
+  hours left to miss.
+- One handwritten line on top says the one thing to know ("Linear Algebra is on now.",
+  "Classes are over for today."). After the last class, the next day's classes are listed.
+- Phases update every 30 s; the data refreshes when the app comes back to the screen.
 
 ## Attendance
 

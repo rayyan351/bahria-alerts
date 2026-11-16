@@ -202,6 +202,29 @@ export const attendanceSnapshots = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.courseCode] })],
 );
 
+/**
+ * A student's class times from their CMS timetable, for the Today screen and after-class checks.
+ * Replaced whenever the timetable is read (at most once a day). Class-wide facts only: no teachers.
+ */
+export const timetableClasses = pgTable(
+  "timetable_classes",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** 1 = Monday … 7 = Sunday. */
+    weekDay: integer("week_day").notNull(),
+    /** Minutes after midnight, Pakistan time. */
+    startMinute: integer("start_minute").notNull(),
+    minutes: integer("minutes").notNull(),
+    offeredCourseId: text("offered_course_id").notNull(),
+    courseTitle: text("course_title").notNull(),
+    /** The attendance page's code for this course, when matched. */
+    courseCode: text("course_code"),
+    room: text("room"),
+  },
+  (t) => [index("timetable_classes_user_idx").on(t.userId)],
+);
+
 export const resultSnapshots = pgTable(
   "result_snapshots",
   {

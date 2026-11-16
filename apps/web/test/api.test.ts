@@ -435,6 +435,48 @@ describe("attendance", () => {
   });
 });
 
+describe("today", () => {
+  it("today's classes in order, whether each finished one was marked, and the next day with classes", async () => {
+    // The clock is Monday 16 Nov, 10:00 am Karachi time.
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    const cls = (userId: string, weekDay: number, hour: number, minutes: number, courseCode: string | null, courseTitle: string) =>
+      ({ userId, weekDay, startMinute: hour * 60, minutes, offeredCourseId: "1", courseTitle, courseCode, room: "E-307" });
+    await handle.db.insert(schema.timetableClasses).values([
+      cls(sara.userId, 1, 9.5, 60, "GSC 121", "Linear Algebra"), // on now
+      cls(sara.userId, 1, 8, 60, "CSL 221", "DSA Lab"), // finished, marked
+      cls(sara.userId, 1, 12, 60, "ENG 134", "Communication Skills"), // later
+      cls(sara.userId, 2, 8.5, 120, "CSC 221", "DSA"), // tomorrow
+      cls(ali.userId, 1, 8, 60, "X", "ALI ONLY"),
+    ]);
+    await handle.db.insert(schema.attendanceSnapshots).values({
+      userId: sara.userId, courseCode: "CSL 221", courseTitle: "DSA Lab", presentHours: 27, absentHours: 3, totalHours: 30, percentage: null,
+      weeklyHours: 3, sessionHours: 3, scheduleSource: "timetable",
+    });
+    await handle.db.insert(schema.events).values([
+      { kind: "attendance_marked", audience: "personal", userId: sara.userId, createdAt: new Date("2026-11-16T09:15:00+05:00"), payload: { courseCode: "CSL 221", presentDelta: 1, absentDelta: 0 } },
+      { kind: "attendance_marked", audience: "personal", userId: ali.userId, createdAt: new Date("2026-11-16T09:15:00+05:00"), payload: { courseCode: "GSC 121", presentDelta: 0, absentDelta: 1 } },
+    ]);
+
+    const res = await body(await api.today(req("GET", "/api/today", { cookie: sara.cookie }), deps, {}));
+    expect(res.hasTimetable).toBe(true);
+    expect(res.today.map((c: any) => [c.courseTitle, c.start, c.mark.state])).toEqual([
+      ["DSA Lab", new Date("2026-11-16T08:00:00+05:00").toISOString(), "present"],
+      ["Linear Algebra", new Date("2026-11-16T09:30:00+05:00").toISOString(), "unmarked"], // Ali's absence is his own
+      ["Communication Skills", new Date("2026-11-16T12:00:00+05:00").toISOString(), "unmarked"],
+    ]);
+    expect(res.today[0].allowance).toEqual({ state: "safe", leftHours: 9, classesLeft: 3, overByHours: null });
+    expect(res.next).toMatchObject({ daysAhead: 1, classes: [{ courseTitle: "DSA", mark: null }] });
+    expect(JSON.stringify(res)).not.toContain("ALI ONLY");
+  });
+
+  it("without a timetable yet, says so; signed out, refused", async () => {
+    const sara = await signedIn();
+    expect(await body(await api.today(req("GET", "/api/today", { cookie: sara.cookie }), deps, {}))).toMatchObject({ hasTimetable: false, today: [], next: null });
+    expect((await api.today(req("GET", "/api/today"), deps, {})).status).toBe(401);
+  });
+});
+
 describe("public config", () => {
   it("hands the browser the push public key", async () => {
     expect(await body(await api.config(req("GET", "/api/config"), deps, {}))).toEqual({ vapidPublicKey: "BPublicVapidKey" });

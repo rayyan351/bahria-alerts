@@ -315,7 +315,7 @@ describe("classmates", () => {
   it("the semester allowance comes from the student's timetable, read at most once a day", async () => {
     await addStudent(SARA, "sara@example.com");
     const la = (weekDay: number, hour: number): CmsTimetableClass => ({
-      offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "BS (AI)-3 (A)", weekDay, startMinute: hour * 60, minutes: 60,
+      offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "BS (AI)-3 (A)", weekDay, startMinute: hour * 60, minutes: 60, room: "E-307",
     });
     const row = (absent: number): CmsAttendanceRow => ({
       courseCode: "GSC 121", courseTitle: "Linear Algebra", offeredCourseTitle: "Linear Algebra", creditHours: 2, classSection: "BS (AI)-3 (A)",
@@ -341,11 +341,33 @@ describe("classmates", () => {
     expect(world.count("getTimetable", SARA)).toBe(2);
   });
 
+  it("class times are kept for the Today screen, and attendance is checked again 15 minutes after a class ends", async () => {
+    await addStudent(SARA, "sara@example.com");
+    // The clock starts Sunday 15 Nov, 10:00 am Karachi time. A Sunday class 10:30-11:30 (made up, to fit the clock).
+    world.student(SARA, {
+      attendance: [{ courseCode: "GSC 121", courseTitle: "Linear Algebra", offeredCourseTitle: "Linear Algebra", creditHours: 3, classSection: "A", presentHours: 9, absentHours: 0, totalHours: 9, percentage: 100 }],
+      timetable: [
+        { offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "A", weekDay: 7, startMinute: 630, minutes: 60, room: "E-307" },
+        { offeredCourseId: "999", courseTitle: "Not on the attendance page", className: "A", weekDay: 2, startMinute: 600, minutes: 60, room: null },
+      ],
+    });
+    await cycle();
+    const saraId = (await handle.db.select().from(schema.portalAccounts).where(eq(schema.portalAccounts.enrollment, normaliseEnrollment(SARA))))[0]!.userId;
+    const classes = await handle.db.select().from(schema.timetableClasses).where(eq(schema.timetableClasses.userId, saraId));
+    expect(classes.map((c) => [c.courseCode, c.weekDay, c.startMinute, c.room]).sort()).toEqual([[null, 2, 600, null], ["GSC 121", 7, 630, "E-307"]]);
+    const [acc] = await handle.db.select().from(schema.portalAccounts).where(eq(schema.portalAccounts.userId, saraId));
+    expect(acc!.nextCheckAt.toISOString()).toBe(new Date("2026-11-15T11:45:00+05:00").toISOString()); // not the regular 12:00
+
+    advance(105 * 60_000); // 11:45
+    await cycle();
+    expect(world.count("getAttendance", SARA)).toBe(2);
+  });
+
   it("a timetable that can't be read never blocks attendance: credit hours stand in until it can", async () => {
     await addStudent(SARA, "sara@example.com");
     const sara = world.student(SARA, {
       attendance: [{ courseCode: "CSL 221", courseTitle: "DSA Lab", offeredCourseTitle: "DSA Lab", creditHours: 1, classSection: "A", presentHours: 6, absentHours: 0, totalHours: 6, percentage: 100 }],
-      timetable: [{ offeredCourseId: "151746", courseTitle: "DSA Lab", className: "A", weekDay: 1, startMinute: 510, minutes: 180 }],
+      timetable: [{ offeredCourseId: "151746", courseTitle: "DSA Lab", className: "A", weekDay: 1, startMinute: 510, minutes: 180, room: null }],
     });
     world.failures[`${normaliseEnrollment(SARA)}|getTimetable`] = ["LAYOUT_CHANGED"];
     const r = await cycle();

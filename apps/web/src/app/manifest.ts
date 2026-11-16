@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Bahria Alerts",
     short_name: "Bahria Alerts",
     description: "Notifications for the Bahria LMS and CMS: assignments, deadlines, attendance, results.",
-    start_url: "/alerts",
+    start_url: "/today",
     scope: "/",
     display: "standalone",
     orientation: "portrait",

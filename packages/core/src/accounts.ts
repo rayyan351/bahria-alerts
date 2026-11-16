@@ -52,10 +52,12 @@ export const ENROLLMENT_PATTERN = /^\d{2}-\d{5,7}-\d{3}$/;
 
 const pktHour = (now: Date) => (now.getUTCHours() + 5) % 24;
 
-export function nextPersonalCheckAt(now: Date): Date {
+export function nextPersonalCheckAt(now: Date, afterClass: Date | null = null): Date {
   const h = pktHour(now);
   const every = h >= 8 && h < 23 ? PERSONAL_EVERY_DAY_MS : PERSONAL_EVERY_NIGHT_MS;
-  return new Date(now.getTime() + every);
+  const regular = now.getTime() + every;
+  // Sooner when one of their classes ends first, so the Today screen shows its mark soon after class.
+  return new Date(afterClass && afterClass.getTime() > now.getTime() ? Math.min(regular, afterClass.getTime()) : regular);
 }
 
 export function personalDue(a: PlanAccount, now: Date): boolean {
