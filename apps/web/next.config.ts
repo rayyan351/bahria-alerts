@@ -9,6 +9,7 @@ const config: NextConfig = {
   transpilePackages: ["@bahria-alerts/core", "@bahria-alerts/db", "@bahria-alerts/portal-client", "@bahria-alerts/vault"],
   outputFileTracingRoot: root,
   poweredByHeader: false,
+  agentRules: false,
   // The repo uses Node's ESM convention (`import "./x.js"` for x.ts), which Turbopack can't resolve,
   // so the app builds with webpack (`--webpack` in package.json) and this alias.
   webpack(config) {
@@ -23,7 +24,8 @@ const config: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "same-origin" },
-          { key: "X-Frame-Options", value: "DENY" },
+          // Development allows same-origin framing for the device-preview page; production never frames.
+          { key: "X-Frame-Options", value: process.env.NODE_ENV === "production" ? "DENY" : "SAMEORIGIN" },
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],

@@ -1,0 +1,257 @@
+.root {
+  --look-x: 0px;
+  --look-y: 0px;
+  --khaki: #d9c489;
+  --khaki-dark: #b49b58;
+  --skin: #f2c49b;
+  --stroke: 3;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.root path,
+.root rect,
+.root circle,
+.root ellipse {
+  stroke: var(--ink);
+  stroke-width: var(--stroke);
+}
+
+.shadow {
+  fill: var(--ink);
+  opacity: 0.1;
+  stroke: none !important;
+}
+
+.misprint path {
+  fill: var(--margin);
+  stroke: none !important;
+  opacity: 0.9;
+}
+
+.uniform {
+  fill: var(--khaki);
+}
+
+.sleeveOutline {
+  fill: none;
+  stroke-width: 26 !important;
+}
+
+.sleeve {
+  fill: none;
+  stroke-width: 20 !important;
+  stroke: var(--khaki) !important;
+}
+
+.seam {
+  fill: none;
+  stroke-width: 2 !important;
+  stroke-dasharray: 3 6;
+}
+
+.pocket {
+  fill: var(--khaki-dark);
+  stroke-width: 2.5 !important;
+}
+
+.belt {
+  fill: var(--ink);
+  stroke-width: 2 !important;
+}
+
+.buckle {
+  fill: var(--highlight);
+  stroke-width: 2.5 !important;
+}
+
+.lanyard {
+  fill: none;
+  stroke: var(--margin) !important;
+  stroke-width: 2.5 !important;
+}
+
+.metal {
+  fill: #e4e9f3;
+}
+
+.metalHole {
+  fill: var(--ink);
+  stroke: none !important;
+}
+
+.skin {
+  fill: var(--skin);
+}
+
+.blush {
+  fill: #f08f7e;
+  opacity: 0.45;
+  stroke: none !important;
+}
+
+.pupil {
+  fill: var(--ink);
+  stroke: none !important;
+}
+
+.eyes {
+  transform: translate(var(--look-x), var(--look-y));
+  transition: transform 260ms var(--out);
+}
+
+.blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5.2s infinite;
+}
+
+.brow,
+.nose,
+.mouth {
+  fill: none;
+  stroke-width: 3 !important;
+}
+
+.mouth {
+  transition: d 200ms var(--out);
+}
+
+.mustache {
+  fill: var(--ink);
+  stroke-width: 2 !important;
+  transform-box: fill-box;
+  transform-origin: 50% 30%;
+}
+
+.cap {
+  fill: var(--ink);
+}
+
+.visor {
+  fill: #0f1b4f;
+  stroke-width: 2.5 !important;
+}
+
+.badge {
+  fill: var(--highlight);
+  stroke-width: 2.5 !important;
+}
+
+.star {
+  fill: var(--margin);
+  stroke: none !important;
+}
+
+.whistle {
+  transform-box: view-box;
+  transition: transform 420ms var(--spring);
+}
+
+.sound path {
+  fill: none;
+  stroke: var(--ink) !important;
+  stroke-width: 3 !important;
+  opacity: 0;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+}
+
+/* Whistle up to the mouth, mustache puffs, sound lines draw out. */
+.whistling .whistle {
+  transform: translate(-5px, -46px) rotate(-8deg);
+}
+
+.whistling .mustache {
+  animation: puff 360ms var(--out) 3 140ms;
+}
+
+.whistling .sound path {
+  animation: sound 520ms var(--out) 3 220ms;
+}
+
+.whistling .sound path:nth-child(2) {
+  animation-delay: 300ms;
+}
+
+.whistling .sound path:nth-child(3) {
+  animation-delay: 380ms;
+}
+
+/* Night: the lantern flickers, the khaki dims into blue light. */
+.night {
+  --khaki: #c7b27a;
+  --khaki-dark: #9f8a4f;
+}
+
+.glow {
+  stroke: none !important;
+  mix-blend-mode: screen;
+  animation: flicker 2.8s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.lantern {
+  transform-box: view-box;
+  transform-origin: 46px 192px;
+  animation: sway 3.6s ease-in-out infinite;
+}
+
+.handle {
+  fill: none;
+}
+
+.cage {
+  fill: #2a3876;
+}
+
+.cageBase {
+  fill: var(--ink);
+  stroke-width: 2 !important;
+}
+
+.flame {
+  fill: var(--lantern);
+  stroke: #d98a12 !important;
+  stroke-width: 1.5 !important;
+  animation: flame 1.3s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+@keyframes blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  95.5% { transform: scaleY(0.08); }
+}
+
+@keyframes puff {
+  50% { transform: scale(1.12, 0.92); }
+}
+
+@keyframes sound {
+  0% { opacity: 0; stroke-dashoffset: 24; }
+  40% { opacity: 1; }
+  100% { opacity: 0; stroke-dashoffset: -24; }
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  30% { opacity: 0.75; transform: scale(0.97); }
+  55% { opacity: 1; transform: scale(1.03); }
+  80% { opacity: 0.82; }
+}
+
+@keyframes sway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+@keyframes flame {
+  from { transform: scaleY(0.88); }
+  to { transform: scaleY(1.05); }
+}

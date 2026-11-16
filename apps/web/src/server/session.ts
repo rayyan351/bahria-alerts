@@ -51,7 +51,12 @@ export interface Session {
 /** The signed-in user, or null. Expired sessions count as signed out. */
 export async function readSession(deps: WebDeps, req: Request): Promise<Session | null> {
   const token = readSessionToken(req);
-  if (!token) return null;
+  return token ? readSessionByToken(deps, token) : null;
+}
+
+/** For server-rendered pages, which get the cookie from next/headers rather than a Request. */
+export async function readSessionByToken(deps: WebDeps, token: string): Promise<Session | null> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const now = deps.now();
   const [row] = await deps.db.select().from(sessions).where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, now)));
   if (!row) return null;

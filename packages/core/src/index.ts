@@ -4,6 +4,7 @@ export { observeAnnouncement, observeAssignment, observeLectureNote, observeQuiz
 export { planReminders, type ReminderCandidate, type ReminderDraft } from "./reminders.js";
 export { diffAttendance, diffResults, keyResults, type AttendanceSnapshot, type PersonalEvent, type ResultSnapshot } from "./personal.js";
 export { formatDeadline, formatTimeLeft } from "./format.js";
+export { describeEvent, type AlertGlyph, type AlertLine, type AlertTone, type DescribableEvent, type DescribeOptions } from "./describe.js";
 export {
   CRUNCH_EVERY_MS, CRUNCH_WINDOW_MS, ENROLLMENT_PATTERN, nextPersonalCheckAt, normaliseEnrollment, personalDue, pickFallbackCarrier, planAccountRuns,
   type AccountRun, type AccountStatus, type PlanAccount,
