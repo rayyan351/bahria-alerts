@@ -107,7 +107,7 @@ function advice(c: CourseAttendance): string {
     case "safe":
       return `You can still miss ${formatHours(c.leftHours ?? 0)}${classesText(c.classesLeft)} this semester.`;
     default:
-      return "We don't know how often this course meets yet, so we can't count what's left.";
+      return "Hours you can still miss show up after your next check, which reads your timetable from the CMS.";
   }
 }
 

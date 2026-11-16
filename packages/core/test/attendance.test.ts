@@ -20,10 +20,13 @@ describe("the semester rule: miss at most 25% of 16 weeks", () => {
     expect(attendanceOutlook(h(20, 3), weekly(3, null)).classesLeft).toBeNull();
   });
 
-  it("less than a week of classes left is close to the limit; none left is too", () => {
+  it("a week of classes or less left is close to the limit; none left is too", () => {
     expect(attendanceOutlook(h(20, 10), weekly(3))).toMatchObject({ state: "edge", leftHours: 2 });
+    expect(attendanceOutlook(h(24, 9), weekly(3, 3))).toMatchObject({ state: "edge", leftHours: 3, classesLeft: 1 }); // one lab left
     expect(attendanceOutlook(h(20, 12), weekly(3))).toMatchObject({ state: "edge", leftHours: 0, classesLeft: null });
-    expect(attendanceOutlook(h(20, 9), weekly(3)).state).toBe("safe");
+    expect(attendanceOutlook(h(20, 8.5), weekly(3)).state).toBe("safe");
+    // The owner's Civics example: 2 h a week, 32 h in the semester, 8 allowed, 4 missed, 4 left.
+    expect(attendanceOutlook(h(16, 4), weekly(2))).toMatchObject({ state: "safe", semesterHours: 32, allowedAbsentHours: 8, leftHours: 4 });
   });
 
   it("past the allowance: over, by how much", () => {

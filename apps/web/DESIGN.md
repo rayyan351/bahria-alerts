@@ -77,7 +77,7 @@ line, all text in ballpoint-blue ink (never black). Alerts are sticky notes slap
 
 - One row per course on the ruled copy, most urgent first. The big condensed number is **hours left
   to miss this semester** ("+1 h over" when past the limit), coloured by state: leaf (fine), ink
-  with an amber bar (less than a week of classes left), red pen with a "!" in the margin (over).
+  with an amber bar (a week of classes or less left), red pen with a "!" in the margin (over).
 - The memorable bit: the **allowance as a school ruler**: one tick per hour they may miss, filled
   in as hours are missed (hatched red when over), the limit drawn in red pen at the end with
   "12 h allowed" handwritten above. The bars fill one after another on load.

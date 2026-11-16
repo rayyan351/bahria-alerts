@@ -80,7 +80,7 @@ export function slotsForCourse<T extends TimetableSlot & { courseTitle: string; 
 }
 
 /**
- * - `safe`: room to miss more than a week of classes.
+ * - `safe`: room to miss more than one week of classes.
  * - `edge`: a week of classes or less still allowed (possibly none).
  * - `over`: absent for more than the semester allows.
  * - `unknown`: we don't know how often the course meets, so only the hours so far are shown.
@@ -129,7 +129,7 @@ export function attendanceOutlook(
   }
   const leftHours = floorHalf(raw);
   const classesLeft = schedule.sessionHours ? Math.floor(raw / schedule.sessionHours + EPS) : null;
-  const state = raw < schedule.weeklyHours ? "edge" : "safe";
+  const state = raw <= schedule.weeklyHours + EPS ? "edge" : "safe";
   return { ...base, state, semesterHours, allowedAbsentHours: allowed, leftHours, classesLeft, overByHours: null };
 }
 
