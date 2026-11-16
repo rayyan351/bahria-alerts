@@ -32,6 +32,8 @@ packages/core            pure rules: diff engine, reminders, attendance/result d
 packages/vault           sealed-box encryption for stored CMS passwords, plus `keygen`
 packages/db              Drizzle schema + SQL migrations (Postgres)
 apps/worker              check cycle, store, email (Resend) + web push digests, schedule, CLI, Neon Function entry (src/function.ts)
+apps/android             Native Android app (Kotlin, Glance, WorkManager) for the home-screen widget. Not a pnpm package:
+                         built with Gradle, see apps/android/README.md (tools in C:\Users\hp\android-dev, signing key gitignored).
 apps/web                 Next.js 16 app (Vercel): API in src/server (plain (Request, deps) => Response functions, tested
                          without Next), thin route files in src/app/api, service worker public/sw.js, screens in
                          src/app (landing, signin) and src/app/(app) (today, alerts, attendance, settings, setup: one shared
@@ -55,7 +57,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 227 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
+pnpm test           # 233 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight
@@ -126,4 +128,5 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
    - Alert buttons: only in-app next steps ("See your attendance", "Sign in again", "Open the CMS" for surveys). **LMS "Submit" links were built and removed at the owner's request**: without an LMS session the LMS sends you to the CMS home page, so they saved nothing. "Submitted ✓" stamps stay. A tap on a notification opens `/alerts?a=<event id>`, scrolled to and highlighted.
    - Navigation: Today / Alerts / Attendance / Settings as bottom tabs on phones, top links on big screens.
    - ✅ **Today screen** (`/today`, `GET /api/today`; the app now opens here): the student's classes today from their timetable (`timetable_classes`, migration 0004, replaced on each daily timetable read; rooms kept, teacher names not), the class on now, and for each finished class "Present ✓ / Marked absent ✗ / Not marked yet" (`markFor` in core: attendance changes found after the class started). The checker now also re-reads a student's attendance 15 minutes after each of their classes ends (`nextAfterClassCheck`), so marks show up soon after class. Home-screen widgets aren't possible for web apps on iPhone/Android; a Windows 11 widgets-board card (Edge, experimental) is a possible later step.
+   - ✅ **Android home-screen widget** (17 Nov 2026; owner chose our own app over the Play Store or KWGT): `apps/android`, a 1 MB signed APK served by the web app at `/downloads/bahria-alerts.apk` (gitignored, uploaded with each deploy). Settings → "Connect the widget" creates a read-only **widget key** (`widget_keys`, migration 0005, SHA-256 only, max 5 per student, revocable) and hands it to the app through an Android intent link; the app accepts it only for `https://bahria-alerts.vercel.app`. The widget fetches `GET /api/widget/today` (Bearer key) about every 30 min and on tap. **Back up `apps/android/bahria-alerts-release.jks` and `keystore.properties` off this laptop**: without them no update can be installed over the app students have. iPhone: Scriptable is the free route if wanted later. **Not yet tested on a real phone.**
 6. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.
