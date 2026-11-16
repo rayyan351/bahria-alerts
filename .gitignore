@@ -13,3 +13,4 @@ captures/
 # Next.js build output
 .next/
 *.tsbuildinfo
+.vercel

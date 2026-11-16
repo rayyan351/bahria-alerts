@@ -1,0 +1,17 @@
+# Never upload private files to Vercel. The web app's settings live in Vercel's own env vars.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+.neon
+.git
+captures/
+*.raw.html
+node_modules
+**/node_modules
+**/.next
+**/dist
+coverage
+**/public/__devices.html
