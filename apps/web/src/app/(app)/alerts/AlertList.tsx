@@ -9,7 +9,6 @@ import { api, ApiError } from "../../../lib/api";
 import { clockLabel, dayLabel, pktDay } from "../../../lib/time";
 import type { Alert, AlertAction } from "../../../server/alerts";
 import styles from "./alerts.module.css";
-import { LmsTip } from "./LmsTip";
 
 /**
  * The alerts, newest first, grouped by Karachi day, written on the copy's ruled lines.
@@ -29,7 +28,7 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
     if (!focus) return;
     window.history.replaceState(window.history.state, "", "/alerts");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Wait a moment: the one-time tip and the fonts can still move things just after the first paint.
+    // Wait a moment: fonts can still move things just after the first paint.
     const t = window.setTimeout(() => focused.current?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }), 180);
     return () => window.clearTimeout(t);
   }, [focus]);
@@ -57,8 +56,6 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
     if (last?.key === key) last.items.push(a);
     else days.push({ key, label: dayLabel(d, at), items: [a] });
   }
-  // The tip about the LMS buttons sits under the first one, where the question comes up.
-  const firstLms = alerts.find((a) => a.action?.external && a.action.href.startsWith("https://lms."))?.id ?? null;
 
   return (
     <div className={styles.list}>
@@ -101,7 +98,6 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
                         {a.action && <ActionButton action={a.action} />}
                       </div>
                     )}
-                    {a.id === firstLms && <LmsTip />}
                   </div>
                 </li>
               );
@@ -133,7 +129,7 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
   );
 }
 
-/** One clear thing to do. The LMS and CMS open in a new tab, so the alerts stay where they were. */
+/** One clear thing to do. The CMS opens in a new tab, so the alerts stay where they were. */
 function ActionButton({ action }: { action: AlertAction }) {
   const cls = `${ui.btn} ${ui.small} ${action.primary ? ui.primary : ""} ${styles.action}`;
   if (!action.external) {
@@ -143,7 +139,6 @@ function ActionButton({ action }: { action: AlertAction }) {
       </Link>
     );
   }
-  const site = action.href.startsWith("https://lms.") ? "the LMS" : "the CMS";
   return (
     <a href={action.href} className={cls} target="_blank" rel="noopener noreferrer">
       {action.label}
@@ -152,7 +147,7 @@ function ActionButton({ action }: { action: AlertAction }) {
         <path d="M20 4 11 13" />
         <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
       </svg>
-      <span className="visually-hidden">(opens {site})</span>
+      <span className="visually-hidden">(opens the CMS)</span>
     </a>
   );
 }

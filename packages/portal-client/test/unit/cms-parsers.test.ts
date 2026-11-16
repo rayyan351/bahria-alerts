@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { extractHiddenFields, extractLoginError, isCmsLoginPage } from "../../src/cms/login.js";
 import { parseAttendance, parseResults } from "../../src/cms/parsers.js";
+import { parseTimetable } from "../../src/cms/timetable.js";
+import { PortalError } from "../../src/errors.js";
 import { isPortalError } from "../../src/errors.js";
 import { cmsLoginPage, readFixture } from "../helpers.js";
 
@@ -49,6 +51,8 @@ describe("parseAttendance (reconstructed fixture)", () => {
     expect(rows[0]).toEqual({
       courseCode: "AIL 202",
       courseTitle: "Programming for Artificial Intelligence",
+      offeredCourseTitle: "Programming for Artificial Intelligence",
+      creditHours: 1,
       classSection: "BS (AI)-3 (A) Morning",
       presentHours: 27,
       absentHours: 3,
@@ -63,6 +67,30 @@ describe("parseAttendance (reconstructed fixture)", () => {
 
   it("does not expose teacher names", () => {
     expect(JSON.stringify(rows)).not.toContain("TEACHER");
+  });
+});
+
+describe("parseTimetable (reconstructed fixture)", () => {
+  const t = parseTimetable(readFixture("cms/timetable.reconstructed.html"));
+
+  it("reads each class: course, day, start and length, from the hidden JSON field", () => {
+    expect(t.semester).toBe("Fall-2026");
+    expect(t.classes).toHaveLength(5);
+    expect(t.classes[0]).toEqual({ offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "BS (AI)-3 (A) Morning", weekDay: 1, startMinute: 690, minutes: 60 });
+    expect(t.classes[3]).toMatchObject({ courseTitle: "Data Structures & Algorithm Lab", startMinute: 510, minutes: 180 });
+  });
+
+  it("keeps no teacher names or rooms", () => {
+    expect(JSON.stringify(t)).not.toMatch(/TEACHER|ROOM|BLOCK/);
+  });
+
+  it("an empty timetable is fine; a changed page is LAYOUT_CHANGED", () => {
+    expect(parseTimetable('<input id="BodyPH_hfCalendarJson" value="" />')).toEqual({ semester: "", classes: [] });
+    const bad = (html: string) => expect(() => parseTimetable(html)).toThrowError(PortalError);
+    bad("<html><body>no field</body></html>");
+    bad('<input id="BodyPH_hfCalendarJson" value="not json" />');
+    bad('<input id="BodyPH_hfCalendarJson" value="{&quot;eventsData&quot;:{}}" />');
+    bad(`<input id="BodyPH_hfCalendarJson" value="{&quot;eventsData&quot;:[{&quot;weekDay&quot;:9,&quot;timeSlot&quot;:&quot;${"1".repeat(96)}&quot;,&quot;data&quot;:{&quot;offeredCourseID&quot;:1,&quot;courseTitle&quot;:&quot;X&quot;}}]}" />`);
   });
 });
 

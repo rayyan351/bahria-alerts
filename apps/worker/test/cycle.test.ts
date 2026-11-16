@@ -1,7 +1,7 @@
 import { schema, type DbHandle } from "@bahria-alerts/db";
 import { createTestDb } from "@bahria-alerts/db/testing";
 import {
-  PortalError, type CmsAttendanceRow, type CmsCredentials, type CmsResultRow, type LmsAssignment, type LmsLectureNote, type PortalErrorCode,
+  PortalError, type CmsAttendanceRow, type CmsCredentials, type CmsResultRow, type CmsTimetableClass, type LmsAssignment, type LmsLectureNote, type PortalErrorCode,
 } from "@bahria-alerts/portal-client";
 import { generateVaultKeys, seal } from "@bahria-alerts/vault";
 import { eq } from "drizzle-orm";
@@ -42,6 +42,8 @@ interface FakeStudent {
   courses: string[];
   attendance: CmsAttendanceRow[];
   results: CmsResultRow[];
+  /** Their class times, as the CMS timetable shows them. */
+  timetable: CmsTimetableClass[];
   /** Assignment keys this student has submitted. */
   submitted: Set<string>;
 }
@@ -64,7 +66,7 @@ class FakeWorld {
   calls: string[] = [];
 
   student(enrollment: string, over: Partial<FakeStudent> = {}): FakeStudent {
-    const s: FakeStudent = { password: "pw", courses: [DSA, COAL], attendance: [], results: [], submitted: new Set(), ...over };
+    const s: FakeStudent = { password: "pw", courses: [DSA, COAL], attendance: [], results: [], timetable: [], submitted: new Set(), ...over };
     this.students[normaliseEnrollment(enrollment)] = s;
     return s;
   }
@@ -125,6 +127,7 @@ class FakeSession implements Portal {
   async getAnnouncements(_s: string, c: string) { this.world.hit(this.who, "getAnnouncements", c); this.course(c); return []; }
   async getAttendance() { this.world.hit(this.who, "getAttendance"); return this.me().attendance; }
   async getResults() { this.world.hit(this.who, "getResults"); return this.me().results; }
+  async getTimetable() { this.world.hit(this.who, "getTimetable"); return { semester: "Fall-2026", classes: this.me().timetable }; }
 }
 
 class FakeMailer implements Mailer {
@@ -292,7 +295,8 @@ describe("classmates", () => {
     await addStudent(SARA, "sara@example.com");
     const sara = world.student(SARA);
     const att = (present: number, absent: number, pct: number): CmsAttendanceRow => ({
-      courseCode: "GSC 121", courseTitle: "Linear Algebra", classSection: "BS (AI)-3 (A)", presentHours: present, absentHours: absent, totalHours: present + absent, percentage: pct,
+      courseCode: "GSC 121", courseTitle: "Linear Algebra", offeredCourseTitle: "Linear Algebra", creditHours: 3, classSection: "BS (AI)-3 (A)",
+      presentHours: present, absentHours: absent, totalHours: present + absent, percentage: pct,
     });
     sara.attendance = [att(22, 8, 73.33)];
     world.students[OWNER]!.attendance = [att(30, 0, 100)];
@@ -304,7 +308,55 @@ describe("classmates", () => {
     const mails = mailer.take();
     expect(recipients(mails)).toEqual(["sara@example.com"]);
     expect(mails[0]!.text).toContain("❌ Marked absent · Linear Algebra");
-    expect(mails[0]!.text).toContain("Now 22 h of 33 h (66.67%). ⚠️ Below 75%.");
+    // No timetable for her: 3 credit hours stand in, so 12 hours may be missed this semester.
+    expect(mails[0]!.text).toContain("Missed 11 hours of the 12 hours allowed this semester. 1 hour left.");
+  });
+
+  it("the semester allowance comes from the student's timetable, read at most once a day", async () => {
+    await addStudent(SARA, "sara@example.com");
+    const la = (weekDay: number, hour: number): CmsTimetableClass => ({
+      offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "BS (AI)-3 (A)", weekDay, startMinute: hour * 60, minutes: 60,
+    });
+    const row = (absent: number): CmsAttendanceRow => ({
+      courseCode: "GSC 121", courseTitle: "Linear Algebra", offeredCourseTitle: "Linear Algebra", creditHours: 2, classSection: "BS (AI)-3 (A)",
+      presentHours: 20, absentHours: absent, totalHours: 20 + absent, percentage: null,
+    });
+    // Mon 11:30-12:30 and 12:30-1:30 (one 2-hour class) and Thu 11:30-12:30: 3 hours a week, whatever the credits say.
+    const sara = world.student(SARA, { attendance: [row(3)], timetable: [la(1, 11.5), la(1, 12.5), la(4, 11.5)] });
+    await cycle();
+    const snap = async () => (await handle.db.select().from(schema.attendanceSnapshots).where(eq(schema.attendanceSnapshots.courseCode, "GSC 121")))
+      .find((r) => r.userId !== deps.owner.id)!;
+    expect(await snap()).toMatchObject({ creditHours: 2, weeklyHours: 3, sessionHours: null, scheduleSource: "timetable" });
+    expect(world.count("getTimetable", SARA)).toBe(1);
+
+    advance(2 * HOUR);
+    sara.attendance = [row(4)];
+    await cycle();
+    expect(world.count("getTimetable", SARA)).toBe(1); // not again the same day
+    const [mail] = mailer.take().filter((m) => m.to === "sara@example.com");
+    expect(mail!.text).toContain("Missed 4 hours of the 12 hours allowed this semester. 8 hours left.");
+
+    advance(24 * HOUR);
+    await cycle();
+    expect(world.count("getTimetable", SARA)).toBe(2);
+  });
+
+  it("a timetable that can't be read never blocks attendance: credit hours stand in until it can", async () => {
+    await addStudent(SARA, "sara@example.com");
+    const sara = world.student(SARA, {
+      attendance: [{ courseCode: "CSL 221", courseTitle: "DSA Lab", offeredCourseTitle: "DSA Lab", creditHours: 1, classSection: "A", presentHours: 6, absentHours: 0, totalHours: 6, percentage: 100 }],
+      timetable: [{ offeredCourseId: "151746", courseTitle: "DSA Lab", className: "A", weekDay: 1, startMinute: 510, minutes: 180 }],
+    });
+    world.failures[`${normaliseEnrollment(SARA)}|getTimetable`] = ["LAYOUT_CHANGED"];
+    const r = await cycle();
+    expect(r.status).toBe("ok");
+    const rows = async () => handle.db.select().from(schema.attendanceSnapshots).where(eq(schema.attendanceSnapshots.courseCode, "CSL 221"));
+    expect((await rows())[0]).toMatchObject({ weeklyHours: 3, sessionHours: 3, scheduleSource: "credits", scheduleCheckedAt: null });
+
+    advance(2 * HOUR);
+    await cycle(); // tried again, since it was never read
+    expect((await rows())[0]).toMatchObject({ weeklyHours: 3, scheduleSource: "timetable" });
+    expect(sara.timetable).toHaveLength(1);
   });
 
   it("reminders skip whoever already submitted, as their own LMS shows it", async () => {
@@ -646,7 +698,7 @@ describe("privacy and bookkeeping", () => {
 
   it("deleting a student removes every row about them", async () => {
     const saraId = await addStudent(SARA, "sara@example.com");
-    const sara = world.student(SARA, { attendance: [{ courseCode: "GSC 121", courseTitle: "LA", classSection: "A", presentHours: 1, absentHours: 0, totalHours: 1, percentage: 100 }] });
+    const sara = world.student(SARA, { attendance: [{ courseCode: "GSC 121", courseTitle: "LA", offeredCourseTitle: "LA", creditHours: 3, classSection: "A", presentHours: 1, absentHours: 0, totalHours: 1, percentage: 100 }] });
     world.assignments[COAL] = [assignment("9", "Lab 09", "2026-11-16T09:00:00+05:00")]; // due within a day: her submission is read
     await cycle(); // enrollments, attendance snapshot and submission status exist now
     sara.password = "changed";
@@ -769,7 +821,6 @@ describe("push notifications", () => {
     const [p] = pusher.take().filter((x) => x.message.urgency === "high");
     const payload = JSON.parse(p!.message.payload);
     expect(payload.title).toBe("🚨 Due in 2 hours");
-    expect(payload.actions).toEqual([{ action: "lms", title: "Submit on LMS", url: expect.stringMatching(/^https:\/\/lms\.bahria\.edu\.pk\/Student\/Assignments\.php\?s=.+&oc=.+$/) }]);
     expect(p!.message.ttlSeconds).toBe(3 * 3600);
   });
 

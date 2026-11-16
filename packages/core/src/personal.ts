@@ -1,4 +1,5 @@
 import type { CmsAttendanceRow, CmsResultRow } from "@bahria-alerts/portal-client";
+import { attendanceOutlook, type CourseSchedule } from "./attendance.js";
 
 export interface AttendanceSnapshot {
   courseCode: string;
@@ -14,8 +15,15 @@ export interface PersonalEvent {
   payload: Record<string, unknown>;
 }
 
-/** Attendance was marked when a course's total hours went up. */
-export function diffAttendance(prev: AttendanceSnapshot[], next: CmsAttendanceRow[], opts: { baseline: boolean }): PersonalEvent[] {
+/**
+ * Attendance was marked when a course's total hours went up. With the course's schedule, the alert
+ * also says where the student stands for the semester (hours allowed, used, left).
+ */
+export function diffAttendance(
+  prev: AttendanceSnapshot[],
+  next: CmsAttendanceRow[],
+  opts: { baseline: boolean; schedules?: Map<string, CourseSchedule | null> },
+): PersonalEvent[] {
   if (opts.baseline) return [];
   const before = new Map(prev.map((p) => [p.courseCode, p]));
   const events: PersonalEvent[] = [];
@@ -23,6 +31,11 @@ export function diffAttendance(prev: AttendanceSnapshot[], next: CmsAttendanceRo
     const old = before.get(row.courseCode);
     const oldTotal = old?.totalHours ?? 0;
     if (row.totalHours <= oldTotal) continue;
+    const outlook = attendanceOutlook(row, opts.schedules?.get(row.courseCode) ?? null);
+    const semester =
+      outlook.allowedAbsentHours === null
+        ? {}
+        : { allowedAbsentHours: outlook.allowedAbsentHours, leftHours: outlook.leftHours, classesLeft: outlook.classesLeft, overByHours: outlook.overByHours };
     events.push({
       kind: "attendance_marked",
       payload: {
@@ -31,8 +44,10 @@ export function diffAttendance(prev: AttendanceSnapshot[], next: CmsAttendanceRo
         presentDelta: row.presentHours - (old?.presentHours ?? 0),
         absentDelta: row.absentHours - (old?.absentHours ?? 0),
         presentHours: row.presentHours,
+        absentHours: row.absentHours,
         totalHours: row.totalHours,
         percentage: row.percentage,
+        ...semester,
       },
     });
   }

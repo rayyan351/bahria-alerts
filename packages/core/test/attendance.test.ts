@@ -1,73 +1,104 @@
 import { describe, expect, it } from "vitest";
-import { attendanceOutlook, formatHours, lmsButtonLabel, lmsPageFor } from "../src/index.js";
+import { attendanceOutlook, describeEvent, diffAttendance, formatHours, scheduleFromCredits, scheduleFromSlots, slotsForCourse } from "../src/index.js";
 
-describe("attendanceOutlook (75% rule)", () => {
-  it("counts the hours you can still miss, rounded down to half hours", () => {
-    // 27 of 30: absent x more while 27 / (30 + x) >= 0.75  =>  x <= 6
-    expect(attendanceOutlook(27, 30)).toEqual({ percent: 90, state: "safe", canMissHours: 6, needHours: 0 });
-    // 30 of 36: 30 / 0.75 - 36 = 4  => safe; 22.5 of 28.5: 30 - 28.5 = 1.5 => edge
-    expect(attendanceOutlook(30, 36).canMissHours).toBe(4);
-    expect(attendanceOutlook(22.5, 28.5)).toMatchObject({ state: "edge", canMissHours: 1.5 });
+const h = (presentHours: number, absentHours: number) => ({ presentHours, absentHours, totalHours: presentHours + absentHours });
+const weekly = (weeklyHours: number, sessionHours: number | null = null) => ({ weeklyHours, sessionHours, source: "timetable" as const });
+
+describe("the semester rule: miss at most 25% of 16 weeks", () => {
+  it("a 3-hour course allows 12 hours (the owner's example: Linear Algebra)", () => {
+    const o = attendanceOutlook(h(27, 3), weekly(3));
+    expect(o).toMatchObject({ state: "safe", semesterHours: 48, allowedAbsentHours: 12, absentHours: 3, leftHours: 9, percentSoFar: 90 });
   });
 
-  it("exactly at 75% is allowed but on the edge", () => {
-    expect(attendanceOutlook(15, 20)).toEqual({ percent: 75, state: "edge", canMissHours: 0, needHours: 0 });
+  it("a 2-hour course allows 8, a 3-hour lab 12", () => {
+    expect(attendanceOutlook(h(10, 0), weekly(2)).allowedAbsentHours).toBe(8);
+    expect(attendanceOutlook(h(9, 3), weekly(3, 3))).toMatchObject({ allowedAbsentHours: 12, leftHours: 9, classesLeft: 3 });
   });
 
-  it("below 75%: the hours to attend in a row to get back, rounded up", () => {
-    // 19.5 of 27: (0.75 * 27 - 19.5) / 0.25 = 3
-    expect(attendanceOutlook(19.5, 27)).toEqual({ percent: 72.2, state: "short", canMissHours: 0, needHours: 3 });
-    // 10 of 15: (11.25 - 10) / 0.25 = 5
-    expect(attendanceOutlook(10, 15).needHours).toBe(5);
-    // 20 of 27: (20.25 - 20) / 0.25 = 1
-    expect(attendanceOutlook(20, 27).needHours).toBe(1);
+  it("counts whole classes left only when every class is the same length", () => {
+    expect(attendanceOutlook(h(20, 3), weekly(3, 1.5)).classesLeft).toBe(6);
+    expect(attendanceOutlook(h(20, 3), weekly(3, null)).classesLeft).toBeNull();
   });
 
-  it("never rounds a shortfall up to 75%", () => {
-    const o = attendanceOutlook(74.96, 100);
-    expect(o.percent).toBe(74.9);
-    expect(o.state).toBe("short");
+  it("less than a week of classes left is close to the limit; none left is too", () => {
+    expect(attendanceOutlook(h(20, 10), weekly(3))).toMatchObject({ state: "edge", leftHours: 2 });
+    expect(attendanceOutlook(h(20, 12), weekly(3))).toMatchObject({ state: "edge", leftHours: 0, classesLeft: null });
+    expect(attendanceOutlook(h(20, 9), weekly(3)).state).toBe("safe");
   });
 
-  it("no hours yet, or impossible numbers from the portal", () => {
-    expect(attendanceOutlook(0, 0)).toEqual({ percent: null, state: "none", canMissHours: 0, needHours: 0 });
-    expect(attendanceOutlook(5, 3).percent).toBe(100); // present never counts above total
-    expect(attendanceOutlook(-1, 4)).toMatchObject({ percent: 0, state: "short", needHours: 12 });
+  it("past the allowance: over, by how much", () => {
+    expect(attendanceOutlook(h(20, 13.5), weekly(3))).toMatchObject({ state: "over", leftHours: 0, classesLeft: 0, overByHours: 1.5 });
+  });
+
+  it("rounds what's left down to half hours, never up", () => {
+    expect(attendanceOutlook(h(10, 1.75), weekly(3)).leftHours).toBe(10);
+  });
+
+  it("without a schedule: only the hours so far, no verdict", () => {
+    expect(attendanceOutlook(h(0, 0), null)).toEqual({
+      state: "unknown", percentSoFar: null, semesterHours: null, allowedAbsentHours: null, absentHours: 0, leftHours: null, classesLeft: null, overByHours: null,
+    });
+    expect(attendanceOutlook(h(74.96, 25.04), null).percentSoFar).toBe(74.9); // never rounds up to 75
   });
 
   it("formats hours in words", () => {
-    expect(formatHours(1)).toBe("1 hour");
-    expect(formatHours(1.5)).toBe("1.5 hours");
-    expect(formatHours(6)).toBe("6 hours");
+    expect([formatHours(1), formatHours(1.5), formatHours(12)]).toEqual(["1 hour", "1.5 hours", "12 hours"]);
   });
 });
 
-describe("LMS links for alerts", () => {
-  it("maps each alert to the course page that holds it", () => {
-    expect(lmsPageFor("item_created", "assignment")).toBe("assignments");
-    expect(lmsPageFor("item_created", "quiz")).toBe("quizzes");
-    expect(lmsPageFor("item_created", "lecture")).toBe("lectureNotes");
-    expect(lmsPageFor("files_added", undefined)).toBe("lectureNotes");
-    expect(lmsPageFor("reminder_3h", null)).toBe("assignments");
-    expect(lmsPageFor("deadline_changed", null)).toBe("assignments");
-    expect(lmsPageFor("solution_released", "quiz")).toBe("quizzes");
+describe("weekly hours from the timetable", () => {
+  const slot = (weekDay: number, start: number, minutes: number) => ({ weekDay, startMinute: start * 60, minutes });
+
+  it("back-to-back slots on one day are one class", () => {
+    // Linear Algebra: Mon 11:30-12:30 + 12:30-1:30, Thu 11:30-12:30  =>  3 h a week, classes of 2 h and 1 h
+    expect(scheduleFromSlots([slot(1, 11.5, 60), slot(4, 11.5, 60), slot(1, 12.5, 60)])).toEqual({ weeklyHours: 3, sessionHours: null, source: "timetable" });
+    expect(scheduleFromSlots([slot(1, 8.5, 180)])).toEqual({ weeklyHours: 3, sessionHours: 3, source: "timetable" });
+    expect(scheduleFromSlots([slot(2, 10, 90), slot(4, 10, 90)])).toEqual({ weeklyHours: 3, sessionHours: 1.5, source: "timetable" });
+    expect(scheduleFromSlots([])).toBeNull();
   });
 
-  it("offers no link where there is nothing to open", () => {
-    for (const kind of ["item_removed", "attendance_marked", "result_posted", "survey_lock", "account_paused"]) expect(lmsPageFor(kind, null)).toBeNull();
-    expect(lmsPageFor("item_removed", "assignment")).toBeNull();
-    expect(lmsPageFor("item_created", "announcement")).toBeNull();
+  it("falls back to credit hours: theory meets its credits, a lab 3 hours per credit", () => {
+    expect(scheduleFromCredits(3, "Linear Algebra")).toEqual({ weeklyHours: 3, sessionHours: null, source: "credits" });
+    expect(scheduleFromCredits(1, "Data Structures & Algorithm Lab")).toEqual({ weeklyHours: 3, sessionHours: 3, source: "credits" });
+    expect(scheduleFromCredits(0, "Anything")).toBeNull();
   });
 
-  it('says "Submit" only while an assignment is open and not submitted', () => {
-    const now = new Date("2026-11-16T10:00:00Z");
-    const later = new Date("2026-11-17T10:00:00Z");
-    const earlier = new Date("2026-11-15T10:00:00Z");
-    expect(lmsButtonLabel("assignments", { kind: "reminder_3h", submitted: false, deadline: later, now })).toBe("Submit on LMS");
-    expect(lmsButtonLabel("assignments", { kind: "item_created", submitted: false, deadline: null, now })).toBe("Submit on LMS");
-    expect(lmsButtonLabel("assignments", { kind: "reminder_3h", submitted: true, deadline: later, now })).toBe("Open on LMS");
-    expect(lmsButtonLabel("assignments", { kind: "item_created", submitted: false, deadline: earlier, now })).toBe("Open on LMS");
-    expect(lmsButtonLabel("assignments", { kind: "solution_released", submitted: false, deadline: later, now })).toBe("See the solution");
-    expect(lmsButtonLabel("lectureNotes", { kind: "files_added", submitted: false, deadline: null, now })).toBe("Open lecture notes");
+  it("matches attendance rows to timetable classes by course title and class", () => {
+    const s = (courseTitle: string, className: string) => ({ courseTitle, className, weekDay: 1, startMinute: 0, minutes: 60 });
+    const slots = [s("Linear Algebra", "BS (AI)-3 (A) Morning"), s("Linear Algebra", "BS (AI)-3 (B) Morning"), s("Communication Skills", "BS (AI)-3 (A) Morning")];
+    const row = (t: string, c: string) => ({ offeredCourseTitle: t, courseTitle: t, classSection: c });
+    expect(slotsForCourse(row("Linear  algebra", "BS (AI)-3 (A) Morning"), slots)).toHaveLength(1);
+    expect(slotsForCourse(row("Linear Algebra", "Something else"), slots)).toEqual([]); // two groups: ambiguous
+    expect(slotsForCourse(row("Communication Skills", "written differently"), slots)).toHaveLength(1);
+    expect(slotsForCourse(row("Not on the timetable", "BS (AI)-3 (A) Morning"), slots)).toEqual([]);
+  });
+});
+
+describe("attendance alerts", () => {
+  const now = new Date("2026-11-16T10:00:00Z");
+  const row = (absentHours: number, presentHours = 20) => ({
+    courseCode: "GSC 121", courseTitle: "Linear Algebra", offeredCourseTitle: "Linear Algebra", creditHours: 3, classSection: "A",
+    presentHours, absentHours, totalHours: presentHours + absentHours, percentage: null,
+  });
+  const prev = [{ courseCode: "GSC 121", courseTitle: "Linear Algebra", presentHours: 20, absentHours: 3, totalHours: 23, percentage: null }];
+  const schedules = new Map([["GSC 121", weekly(3)]]);
+
+  it("say where you stand for the semester", () => {
+    const [e] = diffAttendance(prev, [row(4.5)], { baseline: false, schedules });
+    expect(e!.payload).toMatchObject({ absentDelta: 1.5, allowedAbsentHours: 12, leftHours: 7.5 });
+    expect(describeEvent(e!, { now, attendanceWarnBelow: 75 }).detail).toBe("Missed 4.5 hours of the 12 hours allowed this semester. 7.5 hours left.");
+  });
+
+  it("warn when nothing is left, or the allowance is passed", () => {
+    const [used] = diffAttendance(prev, [row(12)], { baseline: false, schedules });
+    expect(describeEvent(used!, { now, attendanceWarnBelow: 75 })).toMatchObject({ tone: "bad", detail: expect.stringContaining("Don't miss any more classes") });
+    const [over] = diffAttendance(prev, [row(13.5)], { baseline: false, schedules });
+    expect(describeEvent(over!, { now, attendanceWarnBelow: 75 }).detail).toContain("more than the 12 hours allowed");
+  });
+
+  it("without a schedule, just the hours (no misleading 75% verdict)", () => {
+    const [e] = diffAttendance(prev, [row(4.5)], { baseline: false });
+    expect(e!.payload).not.toHaveProperty("allowedAbsentHours");
+    expect(describeEvent(e!, { now, attendanceWarnBelow: 75 }).detail).toBe("Now 20 h of 24.5 h.");
   });
 });

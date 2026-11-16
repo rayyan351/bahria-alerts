@@ -88,18 +88,18 @@
   --bar: var(--lantern);
 }
 
-.short {
+.over {
   --tone: var(--margin);
   --bar: var(--margin);
 }
 
-.none {
-  --tone: var(--ink-faint);
+.unknown {
+  --tone: var(--ink-soft);
   --bar: var(--ink-faint);
 }
 
-/* A teacher's mark in the margin for a course below the line. */
-.short::before {
+/* A teacher's mark in the margin for a course past its limit. */
+.over::before {
   content: "!";
   position: absolute;
   left: calc(2px - min(30px, var(--margin-x) - 6px));
@@ -136,40 +136,67 @@
   color: var(--ink-soft);
 }
 
-.percent {
+/* The number that matters: hours they can still miss (or are over by). */
+.big {
   flex: none;
+  display: grid;
+  justify-items: end;
+  line-height: 0.9;
+  color: var(--tone);
+}
+
+.bigNum {
   font-size: clamp(2.25rem, 10vw, 2.875rem);
   font-weight: 900;
   font-variation-settings: "wdth" 75;
   font-variant-numeric: tabular-nums;
-  line-height: 0.9;
   letter-spacing: -0.02em;
-  color: var(--tone);
 }
 
-.pct {
-  font-size: 0.5em;
-  font-variation-settings: "wdth" 90;
-  margin-left: 1px;
+.bigUnit {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0;
 }
 
-/* The ruler: tick marks every 10%, the present hours filled in, and the 75% line in red pen. */
+/*
+ * The allowance as a ruler: one tick per hour they may miss, filled in as hours are missed. The
+ * right-hand end is the limit, drawn in red pen with its size written above.
+ */
 .scale {
   position: relative;
   height: 18px;
-  margin-top: 30px;
+  margin: 30px 6px 0 0;
   border: 2px solid var(--ink);
   border-radius: 999px;
   background:
-    repeating-linear-gradient(to right, transparent 0 calc(10% - 1.5px), color-mix(in srgb, var(--ink) 22%, transparent) calc(10% - 1.5px) 10%) no-repeat,
+    repeating-linear-gradient(
+        to right,
+        transparent 0 calc(100% / var(--ticks) - 1.5px),
+        color-mix(in srgb, var(--ink) 20%, transparent) calc(100% / var(--ticks) - 1.5px) calc(100% / var(--ticks))
+      )
+      no-repeat,
     var(--white);
-  overflow: visible;
+}
+
+.scale::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  bottom: -7px;
+  right: -5px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--margin);
+  transform: rotate(3deg);
 }
 
 .fill {
   position: absolute;
   inset: 2px auto 2px 2px;
-  width: calc((100% - 4px) * var(--share));
+  width: calc((100% - 4px) * var(--used));
+  min-width: 0;
   border-radius: 999px;
   background: var(--bar);
   transform-origin: left center;
@@ -177,28 +204,20 @@
   animation-delay: calc(240ms + var(--i) * 90ms);
 }
 
-.minMark {
-  position: absolute;
-  top: -9px;
-  bottom: -7px;
-  left: calc(var(--min) * 100%);
-  width: 2.5px;
-  margin-left: -1.25px;
-  border-radius: 2px;
-  background: var(--margin);
-  transform: rotate(3deg);
+.over .fill {
+  background: repeating-linear-gradient(-45deg, var(--margin) 0 6px, #c4372b 6px 12px);
 }
 
-.minLabel {
+.limitLabel {
   position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%) rotate(-3deg);
+  bottom: calc(100% + 6px);
+  right: -6px;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.2;
   color: var(--margin);
   white-space: nowrap;
+  transform: rotate(-2deg);
 }
 
 .advice {
@@ -209,7 +228,7 @@
   color: var(--ink);
 }
 
-.short .advice {
+.over .advice {
   color: #b3261b;
 }
 

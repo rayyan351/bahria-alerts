@@ -20,6 +20,7 @@ export default async function AttendancePage() {
   const deps = getDeps();
   const now = deps.now();
   const [status, attendance] = await Promise.all([getAccountStatus(deps, session.userId), getAttendance(deps, session.userId)]);
+  const allowedShare = 100 - attendance.minPercent;
 
   return (
     <>
@@ -28,13 +29,14 @@ export default async function AttendancePage() {
         <p className={styles.status}>
           {attendance.checkedAt ? (
             <>
-              From your CMS, checked <strong>{ago(new Date(attendance.checkedAt), now)}</strong>. Bahria needs at least {attendance.minPercent}% in every course.
+              From your CMS, checked <strong>{ago(new Date(attendance.checkedAt), now)}</strong>.
             </>
           ) : (
             <>
               Your first check runs <strong>{whenLabel(nextRound(now), now)}</strong>. Your attendance shows up after it.
             </>
-          )}
+          )}{" "}
+          You can miss up to {allowedShare}% of each course&apos;s classes over the {attendance.semesterWeeks}-week semester.
         </p>
       </div>
 
@@ -45,11 +47,12 @@ export default async function AttendancePage() {
           <Verdict attendance={attendance} />
           <ol className={styles.courses}>
             {attendance.courses.map((c, i) => (
-              <CourseRow key={c.code} course={c} min={attendance.minPercent} index={i} />
+              <CourseRow key={c.code} course={c} index={i} />
             ))}
           </ol>
           <p className={styles.footnote}>
-            Hours come from the CMS. Bahria Alerts only reads them, so if something looks wrong, check the CMS or ask your teacher.
+            How often each course meets comes from your CMS timetable, so a 3-hour-a-week course allows 12 hours (3 × {attendance.semesterWeeks} weeks × {allowedShare}%).
+            Hours come from the CMS; if something looks wrong, check the CMS or ask your teacher.
           </p>
         </>
       ) : (
@@ -69,73 +72,97 @@ export default async function AttendancePage() {
   );
 }
 
-/** One line in the margin, in a teacher's pen: is everything fine, or where to look. */
+/** One line in the teacher's pen: is everything fine, or where to look. */
 function Verdict({ attendance }: { attendance: Attendance }) {
-  const { short, edge } = attendance.counts;
+  const { over, edge } = attendance.counts;
   const courses = (n: number) => (n === 1 ? "One course is" : `${n} courses are`);
   let text: string;
   let tone: string;
-  if (short > 0) {
-    text = `${courses(short)} below ${attendance.minPercent}%. Don't miss any more classes there.`;
+  if (over > 0) {
+    text = `${courses(over)} past the limit for absences.`;
     tone = styles.verdictBad!;
   } else if (edge > 0) {
-    text = `${courses(edge)} close to ${attendance.minPercent}%. Try not to miss ${edge === 1 ? "it" : "them"}.`;
+    text = `${courses(edge)} close to the limit. Try not to miss ${edge === 1 ? "it" : "them"}.`;
     tone = styles.verdictEdge!;
-  } else {
-    text = `Every course is above ${attendance.minPercent}%. Well done.`;
+  } else if (attendance.counts.safe > 0) {
+    text = "You're fine in every course. Well done.";
     tone = styles.verdictGood!;
+  } else {
+    return null;
   }
   return <p className={`hand ${styles.verdict} ${tone}`}>{text}</p>;
 }
 
-function advice(c: CourseAttendance, min: number): string {
+const classesText = (n: number | null) => (n === null ? "" : ` (${n} ${n === 1 ? "class" : "classes"})`);
+
+function advice(c: CourseAttendance): string {
+  const allowed = formatHours(c.allowedAbsentHours ?? 0);
   switch (c.state) {
-    case "short":
-      return `Below ${min}%. Attend the next ${formatHours(c.needHours)} without missing any to get back to ${min}%.`;
+    case "over":
+      return `You've missed ${formatHours(c.absentHours)}, ${formatHours(c.overByHours ?? 0)} more than the ${allowed} allowed. Please check with your teacher.`;
     case "edge":
-      return c.canMissHours > 0
-        ? `You can miss only ${formatHours(c.canMissHours)} more and stay at ${min}%.`
-        : `You're right at ${min}%. Missing the next class takes you below.`;
+      return (c.leftHours ?? 0) > 0
+        ? `Only ${formatHours(c.leftHours ?? 0)}${classesText(c.classesLeft)} left to miss this semester. Try not to miss any more.`
+        : `You've used all ${allowed} you can miss. Don't miss any more classes.`;
     case "safe":
-      return `You can miss ${formatHours(c.canMissHours)} more and still stay at ${min}% or above.`;
+      return `You can still miss ${formatHours(c.leftHours ?? 0)}${classesText(c.classesLeft)} this semester.`;
     default:
-      return "No classes counted yet.";
+      return "We don't know how often this course meets yet, so we can't count what's left.";
   }
 }
 
-function CourseRow({ course: c, min, index }: { course: CourseAttendance; min: number; index: number }) {
-  const presentShare = c.totalHours > 0 ? c.presentHours / c.totalHours : 0;
-  const label = c.percent === null ? "No classes counted yet" : `${c.percent}% present. The minimum is ${min}%.`;
+function CourseRow({ course: c, index }: { course: CourseAttendance; index: number }) {
+  const known = c.allowedAbsentHours !== null && c.allowedAbsentHours > 0;
+  const used = known ? Math.min(1, c.absentHours / c.allowedAbsentHours!) : 0;
+  const label = known
+    ? `Missed ${formatHours(c.absentHours)} of ${formatHours(c.allowedAbsentHours!)} allowed.`
+    : `Missed ${formatHours(c.absentHours)}. Allowance unknown.`;
+
   return (
-    <li className={`${styles.course} ${styles[c.state]}`} style={{ ["--i" as string]: Math.min(index, 8), ["--share" as string]: presentShare.toFixed(4), ["--min" as string]: min / 100 }}>
+    <li
+      className={`${styles.course} ${styles[c.state]}`}
+      style={{ ["--i" as string]: Math.min(index, 8), ["--used" as string]: used.toFixed(4), ["--ticks" as string]: known ? Math.min(c.allowedAbsentHours!, 40) : 10 }}
+    >
       <div className={styles.top}>
         <div className={styles.names}>
           <h2 className={styles.courseTitle}>{c.title}</h2>
           <p className={styles.code}>{c.code}</p>
         </div>
-        <p className={styles.percent} aria-hidden="true">
-          {c.percent === null ? "–" : c.percent}
-          {c.percent !== null && <span className={styles.pct}>%</span>}
+        <p className={styles.big}>
+          {c.state === "over" ? (
+            <>
+              <span className={styles.bigNum}>+{fmt(c.overByHours ?? 0)}</span>
+              <span className={styles.bigUnit}>h over</span>
+            </>
+          ) : known ? (
+            <>
+              <span className={styles.bigNum}>{fmt(c.leftHours ?? 0)}</span>
+              <span className={styles.bigUnit}>h left</span>
+            </>
+          ) : (
+            <>
+              <span className={styles.bigNum}>{c.percentSoFar ?? "–"}</span>
+              <span className={styles.bigUnit}>{c.percentSoFar === null ? "" : "% so far"}</span>
+            </>
+          )}
         </p>
       </div>
 
-      <div className={styles.scale} role="img" aria-label={label}>
-        <span className={styles.fill} />
-        <span className={styles.minMark}>
-          <span className={`hand ${styles.minLabel}`}>{min}%</span>
-        </span>
-      </div>
+      {known && (
+        <div className={styles.scale} role="img" aria-label={label}>
+          <span className={styles.fill} />
+          <span className={`hand ${styles.limitLabel}`}>{fmt(c.allowedAbsentHours!)} h allowed</span>
+        </div>
+      )}
 
-      <p className={styles.advice}>{advice(c, min)}</p>
+      <p className={styles.advice}>{advice(c)}</p>
       <p className={styles.hours}>
-        {c.totalHours > 0 ? (
-          <>
-            Present {formatHours(c.presentHours)}, absent {formatHours(c.absentHours)}, out of {formatHours(c.totalHours)}.
-          </>
-        ) : (
-          "Hours appear once teachers mark attendance."
-        )}
+        {known && c.state !== "over" ? `Missed ${formatHours(c.absentHours)} of ${formatHours(c.allowedAbsentHours!)}. ` : ""}
+        {c.percentSoFar !== null ? `Attended ${c.percentSoFar}% so far. ` : "No classes counted yet. "}
+        {c.weeklyHours ? `Meets ${formatHours(c.weeklyHours)} a week${c.scheduleSource === "credits" ? " (estimated from credit hours)" : ""}.` : ""}
       </p>
     </li>
   );
 }
+
+const fmt = (h: number) => (Number.isInteger(h) ? String(h) : h.toFixed(1));

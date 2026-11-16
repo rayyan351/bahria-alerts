@@ -7,6 +7,7 @@ export const CMS_PATHS = {
   attendance: "/Sys/Student/ClassAttendance/StudentWiseAttendance.aspx",
   results: "/Sys/Student/Exams/ExamResult.aspx",
   goToLms: "/Sys/Common/GoToLMS.aspx",
+  timetable: "/Sys/Student/CourseRegistration/TimeTable.aspx",
 } as const;
 
 export const LMS_PATHS = {
@@ -48,19 +49,6 @@ export const DEFAULT_OPTIONS: Required<PortalClientOptions> = {
   userAgent:
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
 };
-
-/** An LMS page the app links students to. Opens straight away when their browser still has an LMS session. */
-export type LmsCoursePage = "assignments" | "quizzes" | "lectureNotes";
-
-/**
- * A course's page on the LMS, e.g. its assignments. Both ids are class-wide (the same for everyone in
- * the section), so the link holds nothing personal. Without an LMS session the LMS sends the browser
- * to the CMS home page (checked 16 Nov 2026), so this is a shortcut, not a sign-in.
- */
-export function lmsCourseUrl(page: LmsCoursePage, semesterEncodedId: string, courseEncodedId: string): string {
-  const q = new URLSearchParams({ s: semesterEncodedId, oc: courseEncodedId });
-  return `${LMS_ORIGIN}${LMS_PATHS[page]}?${q.toString()}`;
-}
 
 /** The CMS sign-in page, where students start when the LMS has signed them out. */
 export const CMS_LOGIN_URL = `${CMS_ORIGIN}${CMS_PATHS.login}`;

@@ -10,6 +10,6 @@ export {
   type AccountRun, type AccountStatus, type PlanAccount,
 } from "./accounts.js";
 export {
-  ATTENDANCE_EDGE_HOURS, ATTENDANCE_MIN_PERCENT, attendanceOutlook, formatHours, type AttendanceOutlook, type AttendanceState,
+  ATTENDANCE_MIN_PERCENT, attendanceOutlook, formatHours, scheduleFromCredits, scheduleFromSlots, SEMESTER_WEEKS, slotsForCourse,
+  type AttendanceOutlook, type AttendanceState, type CourseSchedule, type TimetableSlot,
 } from "./attendance.js";
-export { lmsButtonLabel, lmsPageFor } from "./links.js";

@@ -188,6 +188,15 @@ export const attendanceSnapshots = pgTable(
     absentHours: real("absent_hours").notNull(),
     totalHours: real("total_hours").notNull(),
     percentage: real("percentage"),
+    creditHours: real("credit_hours"),
+    /** How often the course meets: from the CMS timetable, else estimated from credit hours. Sets the 25% allowance. */
+    weeklyHours: real("weekly_hours"),
+    /** One class's length when they are all the same; null otherwise. */
+    sessionHours: real("session_hours"),
+    /** timetable | credits | null (unknown) */
+    scheduleSource: text("schedule_source"),
+    /** When the timetable was last read for this row. The timetable is re-read at most once a day. */
+    scheduleCheckedAt: ts("schedule_checked_at"),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.courseCode] })],

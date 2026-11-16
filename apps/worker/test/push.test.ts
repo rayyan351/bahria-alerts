@@ -23,18 +23,10 @@ describe("renderPush", () => {
     expect(n).toMatchObject({ urgency: "high", ttlSeconds: 3 * 3600 });
   });
 
-  it("a tap opens the alert itself; one alert gets the LMS button too", () => {
-    const lms = { label: "Submit on LMS", url: "https://lms.bahria.edu.pk/Student/Assignments.php?s=MjAyNjM%3D&oc=MTUxNzQ1" };
-    const one = renderPush([{ ...created("Lab 10"), id: "e1", lms }], opts);
-    expect(one.url).toBe("/alerts?a=e1");
-    expect(one.actions).toEqual([{ action: "lms", title: "Submit on LMS", url: lms.url }]);
-
-    const reminder = { kind: "reminder_3h", id: "e9", lms, payload: { title: "Lab 09", courseTitle: "COAL Lab", deadline: "2026-11-16T07:00:00.000Z" } };
-    const many = renderPush([{ ...created("A"), id: "e2", lms }, reminder], opts);
-    expect(many.url).toBe("/alerts?a=e9"); // the most urgent one
-    expect(many.actions).toEqual([]); // with several alerts a button would be ambiguous
-
-    expect(renderPush([{ ...created("B"), id: "e3", lms: null }], opts).actions).toEqual([]);
+  it("a tap opens the alert itself (the most urgent one when there are several)", () => {
+    expect(renderPush([{ ...created("Lab 10"), id: "e1" }], opts).url).toBe("/alerts?a=e1");
+    const reminder = { kind: "reminder_3h", id: "e9", payload: { title: "Lab 09", courseTitle: "COAL Lab", deadline: "2026-11-16T07:00:00.000Z" } };
+    expect(renderPush([{ ...created("A"), id: "e2" }, reminder], opts).url).toBe("/alerts?a=e9");
   });
 
   it("keeps the payload small however long the teacher's title is", () => {

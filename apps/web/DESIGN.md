@@ -66,25 +66,25 @@ line, all text in ballpoint-blue ink (never black). Alerts are sticky notes slap
 
 ## Alerts: buttons and opening from a notification
 
-- Each alert gets at most one button (`alertAction` in `src/server/alerts.ts`). Solid ink when it is
-  the thing to do now (an open assignment not yet submitted, a paused account); outlined otherwise.
-  LMS and CMS links open in a new tab and carry a small "opens elsewhere" icon.
+- An alert gets a button only when the app itself has the next step ("See your attendance",
+  "Sign in again", "Open the CMS" for surveys): solid ink when it is urgent, outlined otherwise.
+  (LMS links were tried and removed: the LMS signs students out, so they saved no steps.)
 - "Submitted ✓" is a green teacher's stamp, from the student's own submission state.
 - A tap on a notification opens `/alerts?a=<id>`: that alert scrolls into view and is swept with a
   highlighter, which fades after a few seconds. The address is tidied back to `/alerts`.
-- Under the first LMS button, a one-time sticky note explains that the LMS may send them to the CMS
-  sign-in first ("Got it" hides it for good, per browser).
 
 ## Attendance
 
-- One row per course on the ruled copy, weakest first. A big condensed percentage, coloured by
-  state: leaf (fine), ink with an amber bar (close to 75%), red pen (below 75%) with a "!" mark in
-  the margin.
-- The memorable bit: a **school-ruler scale** (ticks every 10%) with present hours filled in and the
-  75% line drawn in red pen with a handwritten "75%". The bars fill one after another on load.
-- Under it, one plain sentence: how many hours they can still miss, or must attend in a row to get
-  back (`attendanceOutlook` in `@bahria-alerts/core`; half-hours, rounded safely), then the raw hours.
-- A one-line verdict in the teacher's pen at the top ("Every course is above 75%. Well done.").
+- One row per course on the ruled copy, most urgent first. The big condensed number is **hours left
+  to miss this semester** ("+1 h over" when past the limit), coloured by state: leaf (fine), ink
+  with an amber bar (less than a week of classes left), red pen with a "!" in the margin (over).
+- The memorable bit: the **allowance as a school ruler**: one tick per hour they may miss, filled
+  in as hours are missed (hatched red when over), the limit drawn in red pen at the end with
+  "12 h allowed" handwritten above. The bars fill one after another on load.
+- Under it, one plain sentence ("You can still miss 9 hours (3 classes) this semester."), then the
+  raw facts: missed of allowed, attended so far, meets N hours a week (marked when estimated from
+  credit hours).
+- A one-line verdict in the teacher's pen at the top ("You're fine in every course. Well done.").
 
 ## Responsive
 

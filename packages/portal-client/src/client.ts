@@ -2,6 +2,7 @@ import type { Dispatcher } from "undici";
 import { CMS_ORIGIN, CMS_PATHS, LMS_ORIGIN, LMS_PATHS, type PortalClientOptions } from "./config.js";
 import { isCmsLoginPage, isSurveyPage, loginToCms, type CmsCredentials } from "./cms/login.js";
 import { parseAttendance, parseResults, type CmsAttendanceRow, type CmsResultRow } from "./cms/parsers.js";
+import { parseTimetable, type CmsTimetable } from "./cms/timetable.js";
 import { PortalError } from "./errors.js";
 import { PortalSession, redactUrl, type PageResponse } from "./http/session.js";
 import {
@@ -92,6 +93,12 @@ export class BahriaPortalClient {
   async getAttendance(): Promise<CmsAttendanceRow[]> {
     const res = await this.cmsGet(CMS_PATHS.attendance);
     return parseAttendance(res.body);
+  }
+
+  /** This semester's class times, from the CMS "Time Table" page. */
+  async getTimetable(): Promise<CmsTimetable> {
+    const res = await this.cmsGet(CMS_PATHS.timetable);
+    return parseTimetable(res.body);
   }
 
   async getResults(): Promise<CmsResultRow[]> {

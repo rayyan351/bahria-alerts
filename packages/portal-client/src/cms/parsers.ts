@@ -2,7 +2,7 @@ import { load } from "cheerio";
 import { cell, cleanText, readTable } from "../parse/table.js";
 
 /*
- * CMS parsers. Column names come from the live pages (15 Nov 2026).
+ * CMS parsers. Column names come from the live pages (15 Nov 2026; attendance re-checked 16 Nov 2026).
  * TODO(verify): the fixtures for these two pages are rebuilt from the observed structure,
  * not saved from the live HTML. Replace them with scrubbed real captures (see README).
  */
@@ -26,6 +26,10 @@ export const ATTENDANCE_HEADERS = [
 export interface CmsAttendanceRow {
   courseCode: string;
   courseTitle: string;
+  /** "Offered Course Title": matches the timetable's course title. */
+  offeredCourseTitle: string;
+  /** e.g. 3 for a theory course, 1 for a lab. 0 if the portal shows none. */
+  creditHours: number;
   classSection: string;
   presentHours: number;
   absentHours: number;
@@ -52,6 +56,8 @@ export function parseAttendance(html: string): CmsAttendanceRow[] {
     return {
       courseCode: cleanText(cell($, row, 1).text()),
       courseTitle: cleanText(cell($, row, 2).text()),
+      offeredCourseTitle: cleanText(cell($, row, 5).text()),
+      creditHours: toNumber(cleanText(cell($, row, 3).text())),
       classSection: cleanText(cell($, row, 6).text()),
       presentHours: toNumber(presentPart ?? ""),
       absentHours: toNumber(cleanText(cell($, row, 10).text())),

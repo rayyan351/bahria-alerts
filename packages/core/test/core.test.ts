@@ -139,7 +139,7 @@ describe("planReminders", () => {
 });
 
 describe("personal diffs", () => {
-  const row = (present: number, absent: number) => ({ courseCode: "CSC 221", courseTitle: "DSA", classSection: "", presentHours: present, absentHours: absent, totalHours: present + absent, percentage: 80 });
+  const row = (present: number, absent: number) => ({ courseCode: "CSC 221", courseTitle: "DSA", offeredCourseTitle: "DSA", creditHours: 3, classSection: "", presentHours: present, absentHours: absent, totalHours: present + absent, percentage: 80 });
 
   it("attendance marked present", () => {
     const [e] = diffAttendance([row(20, 5)], [row(23, 5)], { baseline: false });

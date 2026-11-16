@@ -205,44 +205,6 @@
   }
 }
 
-/* ---------- The one-time tip about the LMS buttons ---------- */
-
-.tip {
-  position: relative;
-  margin-top: 14px;
-  padding: 10px 14px 12px;
-  max-width: 30rem;
-  background: var(--sticky);
-  border-radius: 2px 2px 14px 2px;
-  box-shadow: 0 10px 18px -14px rgb(26 42 108 / 0.45), 0 1px 0 var(--sticky-edge);
-  font-size: 0.9375rem;
-  line-height: 1.5;
-  transform: rotate(-0.5deg);
-  animation: ink 520ms var(--out) 400ms both;
-}
-
-.tipTitle {
-  font-size: 1.1875rem;
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--margin);
-}
-
-.tipClose {
-  margin-top: 8px;
-  min-height: 40px;
-  padding: 0 16px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background: var(--white);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.tipClose:hover {
-  background: var(--highlight);
-}
-
 .more {
   margin-top: var(--line);
 }

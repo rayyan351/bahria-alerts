@@ -1,23 +1,22 @@
-import { lmsButtonLabel, lmsPageFor } from "@bahria-alerts/core";
 import { schema } from "@bahria-alerts/db";
-import { CMS_LOGIN_URL, lmsCourseUrl } from "@bahria-alerts/portal-client";
+import { CMS_LOGIN_URL } from "@bahria-alerts/portal-client";
 import { and, desc, eq, gt, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
 import type { WebDeps } from "./deps.js";
 import { HttpError } from "./http.js";
 
-const { courses, enrollments, events, items, itemStatus } = schema;
+const { courses, enrollments, events, itemStatus } = schema;
 
 const DAY = 24 * 60 * 60 * 1000;
 /** The alerts page goes back this far. */
 export const HISTORY_MS = 30 * DAY;
 export const PAGE_SIZE = 30;
 
-/** The one thing to do about an alert. `external` links open the LMS or CMS in a new tab. */
+/** The one thing to do about an alert, when the app has a next step. `external` links open the CMS in a new tab. */
 export interface AlertAction {
   label: string;
   href: string;
   external: boolean;
-  /** The main thing to do now (an assignment still to submit, a paused account), drawn as a solid button. */
+  /** The main thing to do now (a paused account, surveys blocking the LMS), drawn as a solid button. */
   primary: boolean;
 }
 
@@ -28,32 +27,16 @@ export interface Alert {
   createdAt: string;
   payload: Record<string, unknown>;
   action: AlertAction | null;
-  /** True when the CMS showed this student had submitted the assignment. Only ever their own. */
+  /** True when the LMS showed this student had submitted the assignment. Only ever their own. */
   submitted: boolean;
 }
 
-interface AlertRow {
-  kind: string;
-  payload: Record<string, unknown>;
-  semesterEncodedId: string | null;
-  courseEncodedId: string | null;
-  itemType: string | null;
-  deadlineAt: Date | null;
-  submitted: boolean | null;
-}
-
 /** Picks the button for an alert. Exported for tests. */
-export function alertAction(r: AlertRow, now: Date): AlertAction | null {
-  if (r.kind === "account_paused") return { label: "Sign in again", href: "/signin", external: false, primary: true };
-  if (r.kind === "survey_lock") return { label: "Open the CMS", href: CMS_LOGIN_URL, external: true, primary: true };
-  if (r.kind === "attendance_marked") return { label: "See your attendance", href: "/attendance", external: false, primary: false };
-
-  const itemType = r.itemType ?? (typeof r.payload.itemType === "string" ? r.payload.itemType : null);
-  const page = lmsPageFor(r.kind, itemType);
-  if (!page || !r.semesterEncodedId || !r.courseEncodedId) return null;
-  const deadline = r.deadlineAt ?? (typeof r.payload.deadline === "string" ? new Date(r.payload.deadline) : null);
-  const label = lmsButtonLabel(page, { kind: r.kind, submitted: r.submitted === true, deadline, now });
-  return { label, href: lmsCourseUrl(page, r.semesterEncodedId, r.courseEncodedId), external: true, primary: label === "Submit on LMS" };
+export function alertAction(kind: string): AlertAction | null {
+  if (kind === "account_paused") return { label: "Sign in again", href: "/signin", external: false, primary: true };
+  if (kind === "survey_lock") return { label: "Open the CMS", href: CMS_LOGIN_URL, external: true, primary: true };
+  if (kind === "attendance_marked") return { label: "See your attendance", href: "/attendance", external: false, primary: false };
+  return null;
 }
 
 const encodeCursor = (a: { createdAt: Date; id: string }) => Buffer.from(`${a.createdAt.toISOString()}|${a.id}`).toString("base64url");
@@ -71,22 +54,16 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } {
  * Reminders for things they had already submitted are left out, as they were for notifications.
  */
 export async function listAlerts(deps: WebDeps, userId: string, cursor?: string | null): Promise<{ alerts: Alert[]; next: string | null }> {
-  const now = deps.now();
-  const since = new Date(now.getTime() - HISTORY_MS);
+  const since = new Date(deps.now().getTime() - HISTORY_MS);
   const before = cursor ? decodeCursor(cursor) : null;
 
   const myCourses = deps.db.select({ id: enrollments.courseId }).from(enrollments).where(and(eq(enrollments.userId, userId), eq(enrollments.muted, false)));
   const submittedByMe = deps.db.select({ id: itemStatus.itemId }).from(itemStatus).where(and(eq(itemStatus.userId, userId), eq(itemStatus.submitted, true)));
 
   const rows = await deps.db
-    .select({
-      id: events.id, kind: events.kind, course: courses.title, createdAt: events.createdAt, payload: events.payload,
-      semesterEncodedId: courses.semesterEncodedId, courseEncodedId: courses.encodedId,
-      itemType: items.type, deadlineAt: items.deadlineAt, submitted: itemStatus.submitted,
-    })
+    .select({ id: events.id, kind: events.kind, course: courses.title, createdAt: events.createdAt, payload: events.payload, submitted: itemStatus.submitted })
     .from(events)
     .leftJoin(courses, eq(courses.id, events.courseId))
-    .leftJoin(items, eq(items.id, events.itemId))
     .leftJoin(itemStatus, and(eq(itemStatus.itemId, events.itemId), eq(itemStatus.userId, userId)))
     .where(
       and(
@@ -108,7 +85,7 @@ export async function listAlerts(deps: WebDeps, userId: string, cursor?: string 
   return {
     alerts: page.map((r) => ({
       id: r.id, kind: r.kind, course: r.course, createdAt: r.createdAt.toISOString(), payload: r.payload,
-      action: alertAction(r, now), submitted: r.submitted === true,
+      action: alertAction(r.kind), submitted: r.submitted === true,
     })),
     next: rows.length > PAGE_SIZE && last ? encodeCursor(last) : null,
   };

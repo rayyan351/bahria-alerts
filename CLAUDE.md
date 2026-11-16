@@ -46,6 +46,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 - LMS: custom PHP. Pages `/Student/{Assignments,LectureNotes,Quizzes,Announcements}.php?s=<semester>&oc=<offered course>`. Both ids are base64 numbers (`MjAyNjM=` = 20263 = Fall 2026; `oc` is the same for every student in a section).
 - Assignment deadlines can be extended (`title="Extended "` or `"Extended only for missing"`), and the same assignment can appear in several rows (handled with occurrence keys).
 - "12:00 am on 18 Oct" means the night of the 17th. `formatDeadline` shows it as "Sat 17 Oct, midnight".
+- CMS timetable: `/Sys/Student/CourseRegistration/TimeTable.aspx`; the grid is drawn by JS from JSON in the hidden field `BodyPH_hfCalendarJson`.
 - The Announcements page is never used. Quizzes only get a file and solution after the quiz.
 - Mandatory teacher surveys lock the LMS after mids and finals. **Unverified:** the exact URL or page shown then. `isSurveyPage()` guesses `/QualityAssurance|Survey/`. Verify it next time surveys open.
 
@@ -54,7 +55,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 206 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
+pnpm test           # 216 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight
@@ -118,9 +119,10 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
    - Checked live: pages, manifest, icons, `sw.js`, `/api/config`, security headers, foreign `Origin` refused, a malformed enrollment never reaches the CMS. **Not yet checked:** a real sign-in and a real push on a phone.
 4. ✅ **UI screens built** (16 Nov 2026) and approved by the owner: "the Chowkidar on an exercise copy" (apps/web/DESIGN.md). Landing, sign-in (he closes his eyes while you type the password), setup (iPhone Home Screen steps, permission, denied, unsupported; a local test notification once on), alerts (grouped by Karachi day, urgent marked in red), settings (course mute, devices, sign out, delete my data), PWA manifest and icons. Checked at 320 to 1440 px. Not yet tested: a real push subscription on a phone (do it after the first deploy).
    - Local dev: `apps/web/.env.local` points at the schema-only Neon branch `dev` (`br-dark-waterfall-azr633cd`), never production; `seed:demo` refuses any DB with an owner account.
-5. ✅ **Submit buttons and attendance page** (16 Nov 2026, option A; owner chose it over one-tap LMS sign-in, which would have needed the web app to unlock passwords):
-   - Alerts get one button each: "Submit on LMS" (open assignment, not submitted), "Open on LMS", "Open lecture notes", "Open quiz on LMS", "See the solution", "See your attendance", "Sign in again", "Open the CMS". LMS links are the course page (`lmsCourseUrl` in portal-client: `?s=<semester>&oc=<course>`, both class-wide). **Verified 16 Nov 2026:** without an LMS session the LMS redirects to the CMS home page, so the link only opens directly while the student is still signed in to the LMS; a one-time tip says so.
-   - Push: a tap opens `/alerts?a=<event id>` (scrolled to and highlighted); a notification with a single alert also carries an `actions` button with the LMS link (Android/desktop only; iPhones ignore buttons). Needs the worker redeployed (`neon deploy`) to take effect.
-   - Attendance page `/attendance` + `GET /api/attendance`: per course, % (rounded down), hours they can still miss or must attend in a row for 75% (`attendanceOutlook` in core; Bahria's minimum is 75%, confirmed by the owner). Weakest course first.
+5. ✅ **Attendance page and alert focus** (16 Nov 2026):
+   - **Attendance is judged over the whole semester** (owner's rule): a course may be missed for 25% of its hours over 16 weeks, i.e. 25% x weekly hours x 16 (3 h a week = 48 h, 12 h allowed). The page shows hours left to miss (and whole classes, when all classes are the same length), close-to-limit (less than a week of classes left) and over-limit states. `attendanceOutlook` / `scheduleFromSlots` / `scheduleFromCredits` in core.
+   - Weekly hours come from the student's **CMS timetable** (`/Sys/Student/CourseRegistration/TimeTable.aspx`, verified live 16 Nov 2026: JSON in the hidden field `BodyPH_hfCalendarJson`, 96 x 15-minute `timeSlot`s; titles match the attendance page's "Offered Course Title" exactly). The checker reads it at most once a day per student; back-to-back slots count as one class. If it can't be read, the last known hours stay, else credit hours stand in (theory = credits h/week, lab = 3 h per credit; both matched the live timetable). Stored on `attendance_snapshots` (migration 0003).
+   - Attendance alerts say "Missed X of the Y hours allowed this semester. Z left." The old "below 75% so far" warning is gone (unfair early in the semester).
+   - Alert buttons: only in-app next steps ("See your attendance", "Sign in again", "Open the CMS" for surveys). **LMS "Submit" links were built and removed at the owner's request**: without an LMS session the LMS sends you to the CMS home page, so they saved nothing. "Submitted ✓" stamps stay. A tap on a notification opens `/alerts?a=<event id>`, scrolled to and highlighted.
    - Navigation: Alerts / Attendance / Settings as bottom tabs on phones, top links on big screens.
 6. Optional cleanups: replace `test/fixtures/cms/*.reconstructed.html` with scrubbed real captures; verify the survey page URL; start with about 5 classmates and watch how the CMS reacts to many logins from one IP before opening up.

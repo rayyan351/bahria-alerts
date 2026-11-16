@@ -7,8 +7,6 @@ export interface RenderableEvent {
   payload: Record<string, unknown>;
   /** The event's id: a tap on the notification opens the alerts page on it. */
   id?: string;
-  /** Where the thing lives on the LMS, and what the button says ("Submit on LMS"). */
-  lms?: { label: string; url: string } | null;
 }
 
 export interface RenderOptions {
@@ -35,11 +33,6 @@ export interface PushNotice {
   title: string;
   body: string;
   url: string;
-  /**
-   * Buttons inside the notification (Android and desktop Chrome; iPhones show none, and a tap opens
-   * the alert, which has the same button). Only for a single alert, so a button is never ambiguous.
-   */
-  actions: { action: "lms"; title: string; url: string }[];
   /** Seconds a push service keeps trying an offline phone. A reminder is useless after its deadline. */
   ttlSeconds: number;
   urgency: "normal" | "high";
@@ -67,8 +60,7 @@ export function renderPush(events: RenderableEvent[], opts: RenderOptions): Push
   const urgent = events.some((e) => e.kind === "reminder_3h");
   const reminder = urgent || events.some((e) => e.kind === "reminder_24h");
   const url = top.id ? `${ALERTS_PATH}?a=${encodeURIComponent(top.id)}` : ALERTS_PATH;
-  const actions = events.length === 1 && top.lms ? [{ action: "lms" as const, title: clip(top.lms.label, 30), url: top.lms.url }] : [];
-  return { title: clip(title, 100), body: clip(body, 500), url, actions, ttlSeconds: reminder ? 3 * 3600 : 24 * 3600, urgency: urgent ? "high" : "normal" };
+  return { title: clip(title, 100), body: clip(body, 500), url, ttlSeconds: reminder ? 3 * 3600 : 24 * 3600, urgency: urgent ? "high" : "normal" };
 }
 
 export function renderDigest(events: RenderableEvent[], opts: RenderOptions): { subject: string; text: string; html: string } {

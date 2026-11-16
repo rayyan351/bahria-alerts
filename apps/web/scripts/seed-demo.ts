@@ -80,16 +80,19 @@ try {
     ev("item_created", ago(80 * HOUR), { itemType: "assignment", title: "Muted course assignment", deadline: ahead(90 * HOUR) }, "Islamic Studies"),
   ]);
 
-  // Attendance in every state: comfortable, close to 75%, below it, and not marked yet.
-  const att = (courseCode: string, courseTitle: string, presentHours: number, totalHours: number) =>
-    ({ userId, courseCode, courseTitle, presentHours, absentHours: totalHours - presentHours, totalHours, percentage: totalHours ? Math.round((presentHours / totalHours) * 100) : null, updatedAt: ago(12 * MIN) });
+  // Attendance in every state. Weekly hours as the CMS timetable gives them; 25% of 16 weeks may be missed.
+  const att = (courseCode: string, courseTitle: string, presentHours: number, absentHours: number, creditHours: number, weeklyHours: number | null, sessionHours: number | null) => ({
+    userId, courseCode, courseTitle, presentHours, absentHours, totalHours: presentHours + absentHours,
+    percentage: presentHours + absentHours ? Math.round((presentHours / (presentHours + absentHours)) * 100) : null,
+    creditHours, weeklyHours, sessionHours, scheduleSource: weeklyHours ? "timetable" : null, scheduleCheckedAt: weeklyHours ? ago(3 * HOUR) : null, updatedAt: ago(12 * MIN),
+  });
   await db.insert(schema.attendanceSnapshots).values([
-    att("MATH-212", "Linear Algebra", 27, 30),
-    att("MATH-261", "Probability & Statistics", 19.5, 27),
-    att("CSC-221", "Data Structures & Algorithms", 22.5, 28.5),
-    att("CEL-325", "COAL Lab", 24, 24),
-    att("GSC-110", "Discrete Structures", 25.5, 31.5),
-    att("HUM-110", "Islamic Studies", 0, 0),
+    att("GSC 121", "Linear Algebra", 27, 3, 3, 3, null), // 12 allowed, 9 left
+    att("CSC 221", "Data Structures & Algorithm", 22.5, 10.5, 3, 3, 1.5), // 1.5 left: one class
+    att("CEN 323", "Computer Organization & Assembly Language", 17, 9, 2, 2, 2), // 8 allowed: 1 over
+    att("CSL 221", "Data Structures & Algorithm Lab", 24, 3, 1, 3, 3), // 12 allowed, 9 left: 3 labs
+    att("ENG 134", "Communication Skills", 20, 2, 2, 2, 2), // 8 allowed, 6 left
+    att("HSS 219", "Civic & Community Engagement", 0, 0, 2, null, null), // nothing yet; credits stand in
   ]);
 
   const token = randomBytes(32).toString("base64url");

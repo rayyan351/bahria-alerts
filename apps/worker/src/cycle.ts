@@ -1,9 +1,10 @@
 import {
   diffAttendance, diffItems, diffResults, keyResults, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
-  observeQuiz, pickFallbackCarrier, planAccountRuns, planReminders, type AccountRun, type ItemType, type ObservedItem,
+  observeQuiz, pickFallbackCarrier, planAccountRuns, planReminders, scheduleFromCredits, scheduleFromSlots, slotsForCourse,
+  type AccountRun, type CourseSchedule, type ItemType, type ObservedItem,
 } from "@bahria-alerts/core";
 import { schema, type Db } from "@bahria-alerts/db";
-import { isPortalError, type BahriaPortalClient, type CmsCredentials, type PortalErrorCode } from "@bahria-alerts/portal-client";
+import { isPortalError, type BahriaPortalClient, type CmsCredentials, type CmsTimetableClass, type PortalErrorCode } from "@bahria-alerts/portal-client";
 import { isVaultError, open } from "@bahria-alerts/vault";
 import { eq } from "drizzle-orm";
 import type { Logger } from "./logger.js";
@@ -18,11 +19,13 @@ import {
 const { attendanceSnapshots, checkRuns, resultSnapshots } = schema;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+/** The timetable barely changes, so it is read at most once a day per student (one extra CMS page). */
+export const TIMETABLE_EVERY_MS = 24 * HOUR;
 
 /** The parts of BahriaPortalClient the cycle uses. Tests pass a scripted fake. One instance = one student's session. */
 export type Portal = Pick<
   BahriaPortalClient,
-  "signIn" | "openLms" | "getLmsContext" | "getAssignments" | "getLectureNotes" | "getQuizzes" | "getAnnouncements" | "getAttendance" | "getResults"
+  "signIn" | "openLms" | "getLmsContext" | "getAssignments" | "getLectureNotes" | "getQuizzes" | "getAnnouncements" | "getAttendance" | "getResults" | "getTimetable"
 >;
 
 export interface CycleDeps {
@@ -419,13 +422,57 @@ async function noteSurveyLock(deps: CycleDeps, a: Account, result: CycleResult):
   result.stats.events += 1;
 }
 
+/**
+ * Reads the student's attendance and, once a day, their timetable, which says how many hours a week
+ * each course meets (and so how many may be missed this semester). A timetable that can't be read
+ * never blocks attendance: the last known hours stay, else credit hours stand in.
+ */
 async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): Promise<number> {
   const rows = await portal.getAttendance();
+  const now = deps.now();
+  const before = new Map((await deps.db.select().from(attendanceSnapshots).where(eq(attendanceSnapshots.userId, userId))).map((p) => [p.courseCode, p]));
+  const due = rows.some((r) => {
+    const at = before.get(r.courseCode)?.scheduleCheckedAt;
+    return !at || now.getTime() - at.getTime() >= TIMETABLE_EVERY_MS;
+  });
+
+  let slots: CmsTimetableClass[] | null = null;
+  if (due && rows.length > 0) {
+    try {
+      slots = (await portal.getTimetable()).classes;
+    } catch (err) {
+      if (isPortalError(err, "SESSION_EXPIRED")) throw err;
+      deps.log.warn("Could not read the timetable; using the last known or credit hours", { code: isPortalError(err) ? err.code : "UNEXPECTED" });
+    }
+  }
+
+  const schedules = new Map<string, CourseSchedule | null>();
+  const checkedAt = new Map<string, Date | null>();
+  for (const r of rows) {
+    const old = before.get(r.courseCode);
+    const credits = () => scheduleFromCredits(r.creditHours, r.offeredCourseTitle || r.courseTitle);
+    if (slots) {
+      schedules.set(r.courseCode, scheduleFromSlots(slotsForCourse(r, slots)) ?? credits());
+      checkedAt.set(r.courseCode, now);
+    } else if (old?.weeklyHours && (old.scheduleSource === "timetable" || old.scheduleSource === "credits")) {
+      schedules.set(r.courseCode, { weeklyHours: old.weeklyHours, sessionHours: old.sessionHours, source: old.scheduleSource });
+      checkedAt.set(r.courseCode, old.scheduleCheckedAt);
+    } else {
+      schedules.set(r.courseCode, credits());
+      checkedAt.set(r.courseCode, old?.scheduleCheckedAt ?? null);
+    }
+  }
+
   return deps.db.transaction(async (tx) => {
     const prev = await tx.select().from(attendanceSnapshots).where(eq(attendanceSnapshots.userId, userId));
-    const found = diffAttendance(prev, rows, { baseline: prev.length === 0 });
+    const found = diffAttendance(prev, rows, { baseline: prev.length === 0, schedules });
     for (const r of rows) {
-      const values = { courseTitle: r.courseTitle, presentHours: r.presentHours, absentHours: r.absentHours, totalHours: r.totalHours, percentage: r.percentage, updatedAt: deps.now() };
+      const s = schedules.get(r.courseCode) ?? null;
+      const values = {
+        courseTitle: r.courseTitle, presentHours: r.presentHours, absentHours: r.absentHours, totalHours: r.totalHours, percentage: r.percentage, updatedAt: now,
+        creditHours: r.creditHours || null, weeklyHours: s?.weeklyHours ?? null, sessionHours: s?.sessionHours ?? null, scheduleSource: s?.source ?? null,
+        scheduleCheckedAt: checkedAt.get(r.courseCode) ?? null,
+      };
       await tx.insert(attendanceSnapshots).values({ userId, courseCode: r.courseCode, ...values }).onConflictDoUpdate({ target: [attendanceSnapshots.userId, attendanceSnapshots.courseCode], set: values });
     }
     for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload });

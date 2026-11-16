@@ -1,3 +1,4 @@
+import { formatHours } from "./attendance.js";
 import { formatDeadline, formatTimeLeft } from "./format.js";
 
 /*
@@ -12,6 +13,7 @@ export interface DescribableEvent {
 
 export interface DescribeOptions {
   now: Date;
+  /** No longer used for wording (attendance is judged over the whole semester now); kept so callers needn't change. */
   attendanceWarnBelow: number;
 }
 
@@ -99,12 +101,27 @@ export function describeEvent(event: DescribableEvent, opts: DescribeOptions): A
       const onlyAbsent = absent > 0 && present <= 0;
       const label = onlyAbsent ? "Marked absent" : present > 0 && absent <= 0 ? "Marked present" : "Attendance updated";
       const change = [present > 0 ? `+${hours(present)} present` : null, absent > 0 ? `+${hours(absent)} absent` : null].filter(Boolean).join(", ");
+      const courseName = s(p.courseTitle) || s(p.courseCode);
+      // Newer alerts know the course's semester allowance (25% of its hours over 16 weeks).
+      if (typeof p.allowedAbsentHours === "number") {
+        const allowed = formatHours(p.allowedAbsentHours);
+        const over = typeof p.overByHours === "number" && p.overByHours > 0;
+        const left = n(p.leftHours);
+        const classes = typeof p.classesLeft === "number" ? ` (${p.classesLeft} ${p.classesLeft === 1 ? "class" : "classes"})` : "";
+        const detail = over
+          ? `You've now missed ${formatHours(n(p.absentHours))}, more than the ${allowed} allowed this semester. ⚠️`
+          : left <= 0
+            ? `You've used all ${allowed} you can miss this semester. Don't miss any more classes. ⚠️`
+            : `Missed ${formatHours(n(p.absentHours))} of the ${allowed} allowed this semester. ${formatHours(left)}${classes} left.`;
+        return {
+          icon: onlyAbsent ? "❌" : "✅", glyph: onlyAbsent ? "absent" : "present", tone: onlyAbsent || over || left <= 0 ? "bad" : "good", label,
+          course: courseName, headline: change || "Attendance updated", detail,
+        };
+      }
       const total = `Now ${hours(n(p.presentHours))} of ${hours(n(p.totalHours))}${pct !== null ? ` (${pct}%)` : ""}`;
-      const low = pct !== null && pct < opts.attendanceWarnBelow;
-      const warn = low ? ` ⚠️ Below ${opts.attendanceWarnBelow}%.` : "";
       return {
-        icon: onlyAbsent ? "❌" : "✅", glyph: onlyAbsent ? "absent" : "present", tone: onlyAbsent || low ? "bad" : "good", label,
-        course: s(p.courseTitle) || s(p.courseCode), headline: change || "Attendance updated", detail: `${total}.${warn}`,
+        icon: onlyAbsent ? "❌" : "✅", glyph: onlyAbsent ? "absent" : "present", tone: onlyAbsent ? "bad" : "good", label,
+        course: courseName, headline: change || "Attendance updated", detail: `${total}.`,
       };
     }
 
