@@ -1,6 +1,6 @@
 import { formatHours } from "@bahria-alerts/core";
 import { schema } from "@bahria-alerts/db";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { formatPkt } from "../lib/rounds";
 import type { WebDeps } from "./deps.js";
@@ -18,6 +18,8 @@ const KEY_PREFIX = "bawk_";
 /** Phones per student. Connecting one more replaces the oldest. */
 export const MAX_WIDGET_KEYS = 5;
 const TOUCH_EVERY_MS = 10 * 60_000;
+/** A connected widget refreshes every 30 minutes; one silent this long is on a lost or reset phone. */
+const FORGET_AFTER_MS = 30 * 24 * 3_600_000;
 /** Must match the Android app's applicationId and its deep-link scheme (apps/android). */
 export const ANDROID_PACKAGE = "pk.bahriaalerts.app";
 const ANDROID_SCHEME = "bahriaalerts";
@@ -31,12 +33,21 @@ export function connectLink(key: string, origin: string): string {
   return `intent://connect?${q.toString()}#Intent;scheme=${ANDROID_SCHEME};package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
 }
 
+/**
+ * A new key for one phone. Keys the app never used are dropped first: they come from a Connect tap
+ * whose link was never opened (the app wasn't installed yet, or the student tapped twice), so they
+ * would only show up in Settings as a second, phantom widget. So are keys silent for 30 days.
+ */
 export async function createWidgetKey(deps: WebDeps, userId: string, origin: string): Promise<{ id: string; key: string; connectUrl: string }> {
   const key = `${KEY_PREFIX}${randomBytes(32).toString("base64url")}`;
-  const existing = await deps.db.select({ id: widgetKeys.id }).from(widgetKeys).where(eq(widgetKeys.userId, userId)).orderBy(asc(widgetKeys.createdAt));
+  const now = deps.now();
+  await deps.db
+    .delete(widgetKeys)
+    .where(and(eq(widgetKeys.userId, userId), or(isNull(widgetKeys.lastUsedAt), lt(widgetKeys.lastUsedAt, new Date(now.getTime() - FORGET_AFTER_MS)))));
+  const existing = await deps.db.select({ id: widgetKeys.id }).from(widgetKeys).where(eq(widgetKeys.userId, userId)).orderBy(asc(widgetKeys.lastUsedAt));
   const extra = existing.slice(0, Math.max(0, existing.length - (MAX_WIDGET_KEYS - 1))).map((k) => k.id);
   if (extra.length > 0) await deps.db.delete(widgetKeys).where(inArray(widgetKeys.id, extra));
-  const [row] = await deps.db.insert(widgetKeys).values({ keyHash: hash(key), userId, createdAt: deps.now() }).returning({ id: widgetKeys.id });
+  const [row] = await deps.db.insert(widgetKeys).values({ keyHash: hash(key), userId, createdAt: now }).returning({ id: widgetKeys.id });
   return { id: row!.id, key, connectUrl: connectLink(key, origin) };
 }
 
@@ -45,9 +56,11 @@ export async function removeWidgetKey(deps: WebDeps, userId: string, id: string)
   if (gone.length === 0) throw new HttpError(404, "NO_WIDGET", "That widget isn't connected.");
 }
 
+const bearer = (req: Request) => /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
+
 /** The student a widget key belongs to. A missing, malformed or revoked key is a 401, so the app asks to reconnect. */
 export async function requireWidgetKey(deps: WebDeps, req: Request): Promise<string> {
-  const key = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
+  const key = bearer(req);
   if (!key.startsWith(KEY_PREFIX) || key.length > 100) throw new HttpError(401, "WIDGET_NOT_CONNECTED", "Connect the widget again from Settings.");
   const [row] = await deps.db.select().from(widgetKeys).where(eq(widgetKeys.keyHash, hash(key)));
   if (!row) throw new HttpError(401, "WIDGET_NOT_CONNECTED", "Connect the widget again from Settings.");
@@ -56,6 +69,13 @@ export async function requireWidgetKey(deps: WebDeps, req: Request): Promise<str
     await deps.db.update(widgetKeys).set({ lastUsedAt: now }).where(eq(widgetKeys.id, row.id));
   }
   return row.userId;
+}
+
+/** The app forgets its key (Disconnect, or a new connect link replaced it): forget it here too. Unknown keys are fine. */
+export async function revokeOwnWidgetKey(deps: WebDeps, req: Request): Promise<void> {
+  const key = bearer(req);
+  if (!key.startsWith(KEY_PREFIX) || key.length > 100) return;
+  await deps.db.delete(widgetKeys).where(eq(widgetKeys.keyHash, hash(key)));
 }
 
 export interface WidgetClass {
@@ -127,7 +147,12 @@ export async function widgetToday(deps: WebDeps, userId: string, origin: string)
   };
 }
 
+/** Connected widgets: keys the app has used at least once, most recently updated first. */
 export async function listWidgetKeys(deps: WebDeps, userId: string) {
-  const rows = await deps.db.select().from(widgetKeys).where(eq(widgetKeys.userId, userId)).orderBy(asc(widgetKeys.createdAt));
-  return rows.map((r) => ({ id: r.id, addedAt: r.createdAt.toISOString(), lastUsedAt: r.lastUsedAt?.toISOString() ?? null }));
+  const rows = await deps.db
+    .select()
+    .from(widgetKeys)
+    .where(and(eq(widgetKeys.userId, userId), isNotNull(widgetKeys.lastUsedAt)))
+    .orderBy(desc(widgetKeys.lastUsedAt));
+  return rows.map((r) => ({ id: r.id, addedAt: r.createdAt.toISOString(), lastUsedAt: r.lastUsedAt!.toISOString() }));
 }

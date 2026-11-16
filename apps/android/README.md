@@ -17,7 +17,14 @@ WorkManager, about 1 MB. Not on the Play Store: students install the APK from th
    30 minutes (WorkManager, needs a network) and when the refresh arrow is tapped, then redraws
    `TodayWidget`. A 401 means the key was revoked: the widget asks to connect again.
 4. The card arrives already worded in Karachi time (`apps/web/src/server/widget.ts`); the phone
-   only decides "on now / done / later" from the start and end times.
+   only decides "on now / done / later" from the start and end times, and never shows a card
+   fetched on an earlier Karachi day as today.
+5. A key counts as connected (and shows in Settings) only once the app has fetched with it. Each
+   new Connect tap drops keys that were never used, and keys silent for 30 days. When the app is
+   disconnected, or a new link replaces its key, it tells the server to forget the old key
+   (`DELETE /api/widget/key`, `RevokeWorker`, retried until online).
+6. The widget draws from `Store.state` (a StateFlow), not from values read when it started:
+   a Glance widget already on screen only redraws from state it watches.
 
 Keep `applicationId` (`app/build.gradle.kts`) and `ANDROID_PACKAGE` (`apps/web/src/server/widget.ts`)
 the same, or the connect link opens nothing.

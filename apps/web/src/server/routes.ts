@@ -3,7 +3,7 @@ import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
 import { getAttendance } from "./attendance.js";
 import { getToday } from "./today.js";
-import { createWidgetKey, removeWidgetKey, requireWidgetKey, widgetToday } from "./widget.js";
+import { createWidgetKey, removeWidgetKey, requireWidgetKey, revokeOwnWidgetKey, widgetToday } from "./widget.js";
 import type { WebDeps } from "./deps.js";
 import { assertSameOrigin, clientIp, errorResponse, HttpError, json, readJson } from "./http.js";
 import { removeDevice, subscribeDevice, subscribeInput, unsubscribeInput } from "./push.js";
@@ -154,6 +154,15 @@ export const deleteWidget = route(
 export const widgetCard = route(async (req, deps) => {
   const userId = await requireWidgetKey(deps, req);
   return json(await widgetToday(deps, userId, originOf(req, deps)), 200, { "cache-control": "no-store" });
+});
+
+/**
+ * DELETE /api/widget/key: the app disconnecting itself. Bearer-authorised like the card, so no
+ * Origin check (a browser can't attach someone's widget key on its own). Always 200.
+ */
+export const widgetDisconnect = route(async (req, deps) => {
+  await revokeOwnWidgetKey(deps, req);
+  return json({ ok: true });
 });
 
 /** GET /api/config: public settings the browser needs. */

@@ -521,16 +521,56 @@ describe("the Android widget", () => {
     expect((await api.createWidget(req("POST", "/api/widget-keys", { body: {} }), deps, {})).status).toBe(401);
   });
 
-  it("keeps at most five per student: connecting another replaces the oldest", async () => {
+  it("keeps at most five per student: connecting another replaces the longest silent", async () => {
     const sara = await signedIn();
     const keys: string[] = [];
     for (let i = 0; i < 6; i += 1) {
       advance(MIN);
-      keys.push((await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}))).key);
+      const { key } = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+      expect((await card(key)).status).toBe(200); // the app opens the link and fetches
+      keys.push(key);
     }
     expect(await handle.db.select().from(schema.widgetKeys)).toHaveLength(5);
     expect((await card(keys[0]!)).status).toBe(401);
     expect((await card(keys[5]!)).status).toBe(200);
+  });
+
+  it("a Connect tap whose link was never opened doesn't count as a widget, and is dropped by the next one", async () => {
+    const sara = await signedIn();
+    const me = async () => (await body(await api.me(req("GET", "/api/me", { cookie: sara.cookie }), deps, {}))).widgets;
+    const first = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    expect(await me()).toEqual([]); // not connected until the app uses the key
+    advance(MIN);
+    const second = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    expect((await card(first.key)).status).toBe(401);
+    expect((await card(second.key)).status).toBe(200);
+    expect(await me()).toEqual([{ id: second.id, addedAt: clock.toISOString(), lastUsedAt: clock.toISOString() }]);
+
+    // Connecting again later keeps a widget that is in use, and forgets one silent for a month.
+    advance(31 * DAY);
+    const third = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    expect((await card(second.key)).status).toBe(401);
+    expect((await card(third.key)).status).toBe(200);
+    advance(MIN);
+    await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    expect((await card(third.key)).status).toBe(200);
+  });
+
+  it("the app can disconnect itself with its own key, and nothing else", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    const mine = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    const his = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: ali.cookie, body: {} }), deps, {}));
+    const bye = (key: string | null) => {
+      const r = req("DELETE", "/api/widget/key", { origin: null });
+      if (key) r.headers.set("authorization", `Bearer ${key}`);
+      return api.widgetDisconnect(r, deps, {});
+    };
+    expect((await bye(null)).status).toBe(200);
+    expect((await bye("bawk_unknown")).status).toBe(200);
+    expect((await bye(mine.key)).status).toBe(200);
+    expect((await card(mine.key)).status).toBe(401);
+    expect((await card(his.key)).status).toBe(200);
   });
 
   it("deleting your data disconnects every widget", async () => {

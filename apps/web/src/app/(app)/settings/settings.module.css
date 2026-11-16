@@ -273,3 +273,63 @@
   color: #b3261b;
   font-weight: 700;
 }
+
+/* ---------- Widget connected: a ticked line per phone ---------- */
+
+.widgets {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.widgets > li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 2px solid var(--leaf);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--leaf) 7%, var(--white));
+}
+
+.tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: var(--white);
+  font-size: 1.125rem;
+  font-weight: 900;
+}
+
+.widgetText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Just connected from the app: the tick is pressed on like a stamp. */
+.widgetNew .tick {
+  animation: tick 520ms var(--spring) both;
+}
+
+.another {
+  margin-top: 14px;
+}
+
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: rotate(-20deg) scale(1.8);
+  }
+}
+
+@media (max-width: 380px) {
+  .widgets > li {
+    flex-wrap: wrap;
+  }
+}

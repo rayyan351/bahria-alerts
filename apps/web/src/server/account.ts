@@ -16,8 +16,8 @@ export interface AccountStatus {
   surveyLocked: boolean;
   courses: { id: string; title: string; muted: boolean }[];
   devices: { id: string; label: string | null; addedAt: string; lastDeliveredAt: string | null }[];
-  /** Android home-screen widgets connected to this account. */
-  widgets: { id: string; addedAt: string; lastUsedAt: string | null }[];
+  /** Android home-screen widgets connected to this account (the app has fetched with the key at least once). */
+  widgets: { id: string; addedAt: string; lastUsedAt: string }[];
   sessions: number;
   isOwner: boolean;
   pushAvailable: boolean;

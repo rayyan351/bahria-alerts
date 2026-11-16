@@ -14,7 +14,10 @@
     <string name="connect">Connect my account</string>
     <string name="open_app">Open Bahria Alerts</string>
     <string name="disconnect">Disconnect this phone</string>
-    <string name="manual_steps">Or: press and hold an empty spot on your home screen, tap Widgets, find Bahria Alerts, and drag it into place.</string>
+    <string name="explain_add_widget">One last step: put the widget on your home screen.</string>
+    <string name="placed">✓ The widget is on your home screen</string>
+    <string name="manual_steps">Press and hold an empty spot on your home screen, tap Widgets, find Bahria Alerts, and drag it into place.</string>
+    <string name="manual_steps_or">Or: press and hold an empty spot on your home screen, tap Widgets, find Bahria Alerts, and drag it into place.</string>
     <string name="connected_toast">Connected. Now add the widget to your home screen.</string>
     <string name="link_refused">That link isn\'t from Bahria Alerts, so it was ignored.</string>
     <string name="footer">Bahria Alerts is a student project, not run by Bahria University. It only reads the LMS and CMS.</string>

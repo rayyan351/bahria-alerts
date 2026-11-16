@@ -67,6 +67,16 @@
             android:layout_marginTop="20dp"
             android:text="@string/pin" />
 
+        <TextView
+            android:id="@+id/placed"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="@string/placed"
+            android:textColor="@color/leaf"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
         <Button
             android:id="@+id/connect"
             style="@style/Button.Primary"
@@ -74,6 +84,7 @@
             android:text="@string/connect" />
 
         <TextView
+            android:id="@+id/manual"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
