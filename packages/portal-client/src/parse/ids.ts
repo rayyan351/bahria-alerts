@@ -30,6 +30,14 @@ export function encodeLmsId(numeric: string): string {
   return Buffer.from(numeric, "utf8").toString("base64");
 }
 
+/** "Fall-2026" -> the semester with code "20263". The LMS dropdown label, since its ids became opaque (17 Nov 2026). */
+export function semesterFromLabel(label: string): Semester | null {
+  const m = label.trim().match(/^(Spring|Summer|Fall)\s*-\s*(\d{4})$/i);
+  if (!m) return null;
+  const digit = Object.entries(TERM_BY_DIGIT).find(([, t]) => t.toLowerCase() === m[1]!.toLowerCase())?.[0];
+  return digit ? parseSemesterCode(`${m[2]}${digit}`) : null;
+}
+
 export function parseSemesterCode(code: string): Semester | null {
   const m = code.match(/^(\d{4})([123])$/);
   if (!m) return null;

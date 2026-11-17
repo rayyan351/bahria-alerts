@@ -1,16 +1,19 @@
 import { load, type CheerioAPI } from "cheerio";
 import { PortalError } from "../errors.js";
 import { parsePortalDate, type PortalDate } from "../parse/dates.js";
-import { decodeLmsId, fileNameFromDownloadHref, parseSemesterCode, type Semester } from "../parse/ids.js";
+import { decodeLmsId, fileNameFromDownloadHref, parseSemesterCode, semesterFromLabel, type Semester } from "../parse/ids.js";
 import { cell, cleanText, readTable } from "../parse/table.js";
 
 // ---------- shared ----------
 
 export interface LmsCourse {
-  /** Base64 value used in the `oc` URL parameter. */
+  /** Value used in the `oc` URL parameter. Since 17 Nov 2026 an opaque token that changes every sign-in (any of them keeps working). */
   encodedId: string;
-  /** Decoded numeric offered-course id, e.g. "151745". Same for everyone in a class section. */
-  offeredCourseId: string;
+  /**
+   * Numeric offered-course id, e.g. "151745", the same for everyone in a class section. Null when the
+   * LMS no longer shows it (opaque ids): callers then find it in the student's CMS timetable by title.
+   */
+  offeredCourseId: string | null;
   title: string;
 }
 
@@ -29,16 +32,22 @@ export function assertLmsStudentPage(html: string, page: string): CheerioAPI {
   return $;
 }
 
+/** A dropdown value we can put back in a URL: old base64 ids or the new base64url tokens. */
+export const isLmsId = (v: string) => /^[A-Za-z0-9%+/=_-]{4,400}$/.test(v);
+
 /** Reads the semester and course dropdowns that sit on top of every LMS content page. */
 export function parsePageContext(html: string): LmsPageContext {
   const $ = assertLmsStudentPage(html, "context");
 
+  // Until 17 Nov 2026 the values were base64 numbers ("MjAyNjM=" = 20263). Now they are opaque
+  // tokens, so the semester comes from its label ("Fall-2026"), and courses keep a null id.
   const semesters = $("#semesterId option")
     .toArray()
     .flatMap((opt) => {
       const encodedId = $(opt).attr("value") ?? "";
+      if (!isLmsId(encodedId)) return [];
       const code = decodeLmsId(encodedId);
-      const semester = code ? parseSemesterCode(code) : null;
+      const semester = (code ? parseSemesterCode(code) : null) ?? semesterFromLabel(cleanText($(opt).text()));
       return semester ? [{ ...semester, encodedId, selected: $(opt).is("[selected]") }] : [];
     });
 
@@ -46,10 +55,9 @@ export function parsePageContext(html: string): LmsPageContext {
     .toArray()
     .flatMap((opt) => {
       const encodedId = $(opt).attr("value") ?? "";
-      const offeredCourseId = decodeLmsId(encodedId);
-      return offeredCourseId
-        ? [{ encodedId, offeredCourseId, title: cleanText($(opt).text()), selected: $(opt).is("[selected]") }]
-        : [];
+      const title = cleanText($(opt).text());
+      if (!isLmsId(encodedId) || !title) return [];
+      return [{ encodedId, offeredCourseId: decodeLmsId(encodedId), title, selected: $(opt).is("[selected]") }];
     });
 
   if (semesters.length === 0) {
@@ -92,6 +100,12 @@ export interface LmsAssignment {
   fileName: string | null;
   /** File name of the released solution, or null if not released yet. */
   solutionFileName: string | null;
+  /**
+   * Whether the assignment / solution download links are there. Since 17 Nov 2026 the links no
+   * longer carry the file name, so these are how a released solution is noticed.
+   */
+  hasFile: boolean;
+  hasSolution: boolean;
   /** The deadline that applies now: the extended one if there is one, else the original. */
   deadline: PortalDate | null;
   /** The original ("Actual") deadline. */
@@ -119,6 +133,8 @@ export function parseAssignments(html: string): LmsAssignment[] {
       .map((a) => ({ label: cleanText($(a).text()).toLowerCase(), fileName: fileNameFromDownloadHref($(a).attr("href")) }));
     const fileName = fileLinks.find((l) => l.label === "assignment")?.fileName ?? null;
     const solutionFileName = fileLinks.find((l) => l.label === "solution")?.fileName ?? null;
+    const hasFile = fileLinks.some((l) => l.label === "assignment");
+    const hasSolution = fileLinks.some((l) => l.label === "solution");
 
     const submissionCell = cell($, row, 3);
     const submitted = submissionCell.find('a[href*="k="]').length > 0;
@@ -143,6 +159,8 @@ export function parseAssignments(html: string): LmsAssignment[] {
       title,
       fileName,
       solutionFileName,
+      hasFile,
+      hasSolution,
       deadline: extended?.date ?? actual?.date ?? fallback,
       originalDeadline: actual?.date ?? fallback,
       extension: extended ? { label: extended.title, missingOnly: /missing/i.test(extended.title) } : null,
@@ -170,6 +188,8 @@ export interface LmsLectureNote {
   week: string;
   title: string;
   fileNames: string[];
+  /** How many files the week has. Since 17 Nov 2026 the only way to notice a new file (links no longer name it). */
+  fileCount: number;
   videoLinks: string[];
   remarks: string;
 }
@@ -181,11 +201,8 @@ export function parseLectureNotes(html: string): LmsLectureNote[] {
   const items = table.rows.map((row) => {
     const week = cleanText(cell($, row, 0).text());
     const title = cleanText(cell($, row, 1).text());
-    const fileNames = cell($, row, 2)
-      .find('a[href*="k="]')
-      .toArray()
-      .map((a) => fileNameFromDownloadHref($(a).attr("href")))
-      .filter((f): f is string => f !== null);
+    const links = cell($, row, 2).find('a[href*="k="]').toArray();
+    const fileNames = links.map((a) => fileNameFromDownloadHref($(a).attr("href"))).filter((f): f is string => f !== null);
     const videoLinks = [3, 4].flatMap((i) =>
       cell($, row, i)
         .find("a[href]")
@@ -198,6 +215,7 @@ export function parseLectureNotes(html: string): LmsLectureNote[] {
       week,
       title,
       fileNames,
+      fileCount: links.length,
       videoLinks,
       remarks: cleanText(cell($, row, 5).text()),
     } satisfies LmsLectureNote;
@@ -216,6 +234,8 @@ export interface LmsQuiz {
   title: string;
   quizFileName: string | null;
   solutionFileName: string | null;
+  hasQuizFile: boolean;
+  hasSolution: boolean;
   personal: { marks: string | null };
 }
 
@@ -227,12 +247,16 @@ export function parseQuizzes(html: string): LmsQuiz[] {
     const number = cleanText(cell($, row, 0).text());
     const title = cleanText(cell($, row, 1).text());
     const marksText = cleanText(cell($, row, 3).text());
+    const quizLink = cell($, row, 2).find('a[href*="k="]').first();
+    const solutionLink = cell($, row, 4).find('a[href*="k="]').first();
     return {
       key: `${normaliseKeyPart(number)}::${normaliseKeyPart(title)}`,
       number,
       title,
-      quizFileName: fileNameFromDownloadHref(cell($, row, 2).find('a[href*="k="]').first().attr("href")),
-      solutionFileName: fileNameFromDownloadHref(cell($, row, 4).find('a[href*="k="]').first().attr("href")),
+      quizFileName: fileNameFromDownloadHref(quizLink.attr("href")),
+      solutionFileName: fileNameFromDownloadHref(solutionLink.attr("href")),
+      hasQuizFile: quizLink.length > 0,
+      hasSolution: solutionLink.length > 0,
       personal: { marks: marksText && marksText !== "---" ? marksText : null },
     } satisfies LmsQuiz;
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  diffAttendance, diffItems, diffResults, formatDeadline, formatTimeLeft, keyResults, planReminders,
+  describeEvent, diffAttendance, diffItems, diffResults, formatDeadline, formatTimeLeft, keyResults, planReminders,
   type ObservedItem, type StoredItem,
 } from "../src/index.js";
 
@@ -101,6 +101,31 @@ describe("diffItems", () => {
     const lecture = (files: string[]) => obs({ type: "lecture", key: "2::searching#1", title: "Searching", matchHint: "2", deadlineAt: null, data: { week: "2", fileNames: files } });
     const r = diffItems([stored(lecture(["a.pptx"]))], [lecture(["a.pptx", "b.pdf"])], { baseline: false });
     expect(r.events).toEqual([{ kind: "files_added", itemKey: "2::searching#1", payload: { itemType: "lecture", title: "Searching", week: "2", fileNames: ["b.pdf"] } }]);
+  });
+
+  it("the LMS dropping file names (17 Nov 2026) sends nothing on the switch-over", () => {
+    const before = obs({ data: { number: "1", fileName: "lab01.docx", solutionFileName: "lab01-sol.pdf", extension: null } });
+    const after = obs({ data: { number: "1", fileName: null, solutionFileName: null, hasFile: true, hasSolution: true, extension: null } });
+    expect(diffItems([stored(before)], [after], { baseline: false }).events).toEqual([]);
+    const week = (data: Record<string, unknown>) => obs({ type: "lecture", key: "2::searching#1", title: "Searching", matchHint: "2", deadlineAt: null, data });
+    expect(diffItems([stored(week({ week: "2", fileNames: ["a.pptx", "b.pdf"] }))], [week({ week: "2", fileNames: [], fileCount: 2 })], { baseline: false }).events).toEqual([]);
+  });
+
+  it("without file names, a solution link appearing and more lecture files are still news", () => {
+    const a = (hasSolution: boolean) => obs({ data: { number: "1", fileName: null, solutionFileName: null, hasFile: true, hasSolution, extension: null } });
+    expect(kinds(diffItems([stored(a(false))], [a(true)], { baseline: false }))).toEqual(["solution_released"]);
+    expect(diffItems([stored(a(true))], [a(true)], { baseline: false }).events).toEqual([]);
+
+    const quiz = (hasQuizFile: boolean) => obs({ type: "quiz", key: "1::quiz 1#1", title: "Quiz 1", deadlineAt: null, data: { number: "1", quizFileName: null, solutionFileName: null, hasQuizFile, hasSolution: false } });
+    expect(kinds(diffItems([stored(quiz(false))], [quiz(true)], { baseline: false }))).toEqual(["file_changed"]);
+
+    const week = (fileCount: number) => obs({ type: "lecture", key: "2::searching#1", title: "Searching", matchHint: "2", deadlineAt: null, data: { week: "2", fileNames: [], fileCount } });
+    expect(diffItems([stored(week(1))], [week(3)], { baseline: false }).events).toEqual([
+      { kind: "files_added", itemKey: "2::searching#1", payload: { itemType: "lecture", title: "Searching", week: "2", fileNames: [], count: 2 } },
+    ]);
+    expect(diffItems([stored(week(3))], [week(2)], { baseline: false }).events).toEqual([]); // a file taken down is silent
+    const line = describeEvent({ kind: "files_added", payload: { itemType: "lecture", title: "Searching", week: "2", fileNames: [], count: 2, courseTitle: "DSA" } }, { now: D("2026-11-17T10:00:00Z"), attendanceWarnBelow: 75 });
+    expect(line).toMatchObject({ label: "New lecture files", headline: "Week 2: Searching", detail: "2 new files" });
   });
 
   it("removing a lecture or quiz is silent", () => {

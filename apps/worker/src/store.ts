@@ -3,7 +3,7 @@ import { CRUNCH_WINDOW_MS } from "@bahria-alerts/core";
 import { schema, type Db, type Tx } from "@bahria-alerts/db";
 import { and, eq, gt, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
 
-const { appState, courseChecks, courses, deliveries, enrollments, events, items, itemStatus, portalAccounts, pushSubscriptions, users } = schema;
+const { appState, courseChecks, courses, deliveries, enrollments, events, items, itemStatus, portalAccounts, pushSubscriptions, timetableClasses, users } = schema;
 
 type Conn = Db | Tx;
 export type Course = typeof courses.$inferSelect;
@@ -124,6 +124,32 @@ export async function upsertCourse(
     })
     .returning();
   return row!;
+}
+
+const titleKey = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * The class-section id (offered course id) of each of a student's courses, by title. Since 17 Nov
+ * 2026 the LMS no longer shows it, so it comes from their CMS timetable (same ids, same titles,
+ * checked live), else from the courses they were already enrolled in this semester.
+ * A title that maps to two different ids is left out: better no alerts than another section's.
+ */
+export async function sectionIdsByTitle(db: Conn, userId: string, semesterCode: string): Promise<(title: string) => string | null> {
+  const found = new Map<string, Set<string>>();
+  const add = (title: string, id: string) => found.set(titleKey(title), new Set([...(found.get(titleKey(title)) ?? []), id]));
+  const slots = await db.select({ title: timetableClasses.courseTitle, id: timetableClasses.offeredCourseId }).from(timetableClasses).where(eq(timetableClasses.userId, userId));
+  for (const s of slots) add(s.title, s.id);
+  const fromTimetable = new Set(found.keys());
+  const enrolled = await db
+    .select({ title: courses.title, id: courses.offeredCourseId })
+    .from(enrollments)
+    .innerJoin(courses, eq(courses.id, enrollments.courseId))
+    .where(and(eq(enrollments.userId, userId), eq(courses.semesterCode, semesterCode)));
+  for (const e of enrolled) if (!fromTimetable.has(titleKey(e.title))) add(e.title, e.id);
+  return (title) => {
+    const ids = found.get(titleKey(title));
+    return ids && ids.size === 1 ? [...ids][0]! : null;
+  };
 }
 
 /** Makes the student's enrollments exactly the courses their LMS lists now. Keeps their mute choices. */

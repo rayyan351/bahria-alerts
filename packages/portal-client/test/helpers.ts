@@ -23,6 +23,18 @@ export function lmsPage(tableFixture: string): string {
   return expandKeys(shell.replace("{{TABLE}}", readFixture(`lms/${tableFixture}`)));
 }
 
+/**
+ * The same page as the LMS has served it since 17 Nov 2026: every dropdown value and download key
+ * is an opaque token (made up here, deterministic), so ids and file names can't be read from them.
+ */
+export function lmsPageOpaque(tableFixture: string): string {
+  let n = 0;
+  const token = () => `A${Buffer.from(`opaque-token-${(n += 1)}-made-up-for-tests-only`).toString("base64url")}`;
+  return lmsPage(tableFixture)
+    .replace(/(<option value=")([^"]+)(")/g, (_, a: string, _v: string, b: string) => `${a}${token()}${b}`)
+    .replace(/Download\.php\?k=[^"]+/g, () => `Download.php?k=${token()}`);
+}
+
 export function cmsLoginPage(alert = ""): string {
   return readFixture("cms/login.html").replace("{{ALERT}}", alert);
 }

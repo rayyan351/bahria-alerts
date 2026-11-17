@@ -4,8 +4,10 @@ import { isCmsLoginPage, isSurveyPage, loginToCms, type CmsCredentials } from ".
 import { parseAttendance, parseResults, type CmsAttendanceRow, type CmsResultRow } from "./cms/parsers.js";
 import { parseTimetable, type CmsTimetable } from "./cms/timetable.js";
 import { PortalError } from "./errors.js";
+import { decodeLmsId } from "./parse/ids.js";
 import { PortalSession, redactUrl, type PageResponse } from "./http/session.js";
 import {
+  isLmsId,
   parseAnnouncements,
   parseAssignments,
   parseLectureNotes,
@@ -134,16 +136,19 @@ export class BahriaPortalClient {
   }
 
   private async lmsContent(page: LmsContentPage, semester: string, course: string): Promise<PageResponse> {
-    // The encoded ids come straight from the LMS dropdowns and are already URL-safe.
-    if (!/^[A-Za-z0-9%+/=]+$/.test(semester) || !/^[A-Za-z0-9%+/=]+$/.test(course)) {
+    // The ids come straight from the LMS dropdowns and are already URL-safe (base64, or base64url tokens).
+    if (!isLmsId(semester) || !isLmsId(course)) {
       throw new PortalError("LAYOUT_CHANGED", "Unexpected semester or course id format");
     }
     const res = await this.lmsGet(`${LMS_ORIGIN}${LMS_PATHS[page]}?s=${semester}&oc=${course}`);
 
     // Guard: if the LMS ignored our course id it shows a "select a course" placeholder, which would
-    // look exactly like "this course has no items". Make sure the page is really for our course.
+    // look exactly like "this course has no items". Make sure the page is really for a course, and
+    // for ours where that can be told: old base64 ids compare as numbers; the opaque tokens used
+    // since 17 Nov 2026 are re-issued on every page, so for those a selected course is the check.
     const selected = parsePageContext(res.body).courses.find((c) => c.selected);
-    if (selected?.encodedId !== course) {
+    const wanted = decodeLmsId(course);
+    if (!selected || (wanted !== null && selected.offeredCourseId !== null && selected.offeredCourseId !== wanted)) {
       throw new PortalError("LAYOUT_CHANGED", "The LMS did not open the requested course", { page });
     }
     return res;

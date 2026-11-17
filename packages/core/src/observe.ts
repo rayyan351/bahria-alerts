@@ -19,6 +19,8 @@ export const observeAssignment = (a: LmsAssignment): ObservedItem => ({
     number: a.number,
     fileName: a.fileName,
     solutionFileName: a.solutionFileName,
+    hasFile: a.hasFile,
+    hasSolution: a.hasSolution,
     originalDeadline: a.originalDeadline?.iso ?? null,
     extension: a.extension,
   },
@@ -31,7 +33,7 @@ export const observeLectureNote = (n: LmsLectureNote): ObservedItem => ({
   title: n.title,
   matchHint: n.week || null,
   deadlineAt: null,
-  data: { week: n.week, fileNames: n.fileNames, videoLinks: n.videoLinks },
+  data: { week: n.week, fileNames: n.fileNames, fileCount: n.fileCount, videoLinks: n.videoLinks },
   viewerSubmitted: null,
 });
 
@@ -41,7 +43,7 @@ export const observeQuiz = (q: LmsQuiz): ObservedItem => ({
   title: q.title,
   matchHint: q.number || null,
   deadlineAt: null,
-  data: { number: q.number, quizFileName: q.quizFileName, solutionFileName: q.solutionFileName },
+  data: { number: q.number, quizFileName: q.quizFileName, solutionFileName: q.solutionFileName, hasQuizFile: q.hasQuizFile, hasSolution: q.hasSolution },
   viewerSubmitted: null,
 });
 

@@ -48,6 +48,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 - LMS: custom PHP. Pages `/Student/{Assignments,LectureNotes,Quizzes,Announcements}.php?s=<semester>&oc=<offered course>`. Both ids are base64 numbers (`MjAyNjM=` = 20263 = Fall 2026; `oc` is the same for every student in a section).
 - Assignment deadlines can be extended (`title="Extended "` or `"Extended only for missing"`), and the same assignment can appear in several rows (handled with occurrence keys).
 - "12:00 am on 18 Oct" means the night of the 17th. `formatDeadline` shows it as "Sat 17 Oct, midnight".
+- **LMS change, 17 Nov 2026 (~5 pm PKT):** dropdown values and download keys became opaque base64url tokens (`A…`, ~86 chars), re-issued on every page and sign-in; any token keeps working later, the old base64 ids no longer work, and file names are no longer in the page. So: semesters are read from their label ("Fall-2026"); a course's section id (offered course id) comes from the student's CMS timetable by exact title (`sectionIdsByTitle`, else their existing enrollment; unknown = skipped with `COURSE_UNMATCHED`, enrollments kept); new lecture files are noticed by count (`fileCount`) and released solutions / quiz files by the link appearing (`hasSolution`, `hasQuizFile`). Re-uploaded assignment files can no longer be detected.
 - CMS timetable: `/Sys/Student/CourseRegistration/TimeTable.aspx`; the grid is drawn by JS from JSON in the hidden field `BodyPH_hfCalendarJson`.
 - The Announcements page is never used. Quizzes only get a file and solution after the quiz.
 - Mandatory teacher surveys lock the LMS after mids and finals. **Unverified:** the exact URL or page shown then. `isSurveyPage()` guesses `/QualityAssurance|Survey/`. Verify it next time surveys open.
@@ -57,7 +58,7 @@ neon.ts                  Neon config: `checker` function + day/night schedule tr
 ```
 pnpm install
 pnpm build          # typecheck all packages
-pnpm test           # 248 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
+pnpm test           # 256 tests, no network or DB server needed (PGlite + undici MockAgent). Worker tests take ~3 min: each boots PGlite + migrations (speed-up idea: migrate once, clone per test)
 pnpm once           # one check (first run per course = silent baseline)
 pnpm status         # stored items and last runs
 pnpm start          # local loop: 30 min by day, 2 h overnight

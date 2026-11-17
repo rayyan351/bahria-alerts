@@ -7,6 +7,12 @@ const time = (d: Date | null) => (d ? d.getTime() : null);
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
 const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+/**
+ * A link that wasn't there last time and is now. Since 17 Nov 2026 the LMS links no longer name
+ * their file, so presence is what we can compare. Only an explicit `false` before counts: rows
+ * stored before these flags existed (undefined) never fire, so the switch-over sends nothing.
+ */
+const appeared = (prev: Record<string, unknown>, next: Record<string, unknown>, flag: string) => prev[flag] === false && next[flag] === true;
 
 function createdEvent(item: ObservedItem): EventDraft {
   return {
@@ -33,18 +39,22 @@ function compare(prev: StoredItem, next: ObservedItem): EventDraft[] {
 
   if (next.type === "assignment" || next.type === "quiz") {
     const solution = str(next.data.solutionFileName);
-    if (solution && !str(prev.data.solutionFileName)) push("solution_released", { fileName: solution });
+    if ((solution && !str(prev.data.solutionFileName)) || appeared(prev.data, next.data, "hasSolution")) push("solution_released", { fileName: solution });
   }
 
   if (next.type === "quiz") {
     const file = str(next.data.quizFileName);
-    if (file && !str(prev.data.quizFileName)) push("file_changed", { fileName: file });
+    if ((file && !str(prev.data.quizFileName)) || appeared(prev.data, next.data, "hasQuizFile")) push("file_changed", { fileName: file });
   }
 
   if (next.type === "lecture") {
     const before = new Set(strList(prev.data.fileNames));
     const added = strList(next.data.fileNames).filter((f) => !before.has(f));
+    const was = prev.data.fileCount;
+    const now = next.data.fileCount;
     if (added.length > 0) push("files_added", { week: next.data.week ?? null, fileNames: added });
+    // Names unreadable: more files than last time is still news.
+    else if (typeof was === "number" && typeof now === "number" && now > was) push("files_added", { week: next.data.week ?? null, fileNames: [], count: now - was });
   }
 
   return events;

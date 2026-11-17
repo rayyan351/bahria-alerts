@@ -38,6 +38,14 @@ export interface AlertLine {
 }
 
 const s = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** "Week-02-Notes.pdf, Week-02-Lab.pdf", or "2 new files" when the LMS doesn't say their names. */
+function filesDetail(p: Record<string, unknown>): string | null {
+  const names = Array.isArray(p.fileNames) ? p.fileNames.filter((f): f is string => typeof f === "string") : [];
+  if (names.length > 0) return names.join(", ");
+  const n = typeof p.count === "number" ? p.count : 0;
+  return n > 0 ? (n === 1 ? "1 new file" : `${n} new files`) : null;
+}
 const n = (v: unknown) => (typeof v === "number" ? v : 0);
 const when = (v: unknown) => (typeof v === "string" && v ? new Date(v) : null);
 const hours = (h: number) => `${Number.isInteger(h) ? h : h.toFixed(1)} h`;
@@ -83,7 +91,7 @@ export function describeEvent(event: DescribableEvent, opts: DescribeOptions): A
       return { icon: "✅", glyph: "solution", tone: "good", label: "Solution released", course, headline: title, detail: s(p.fileName) || null };
 
     case "files_added":
-      return { icon: "📚", glyph: "lecture", tone: "news", label: "New lecture files", course, headline: `Week ${s(p.week)}: ${title}`, detail: (p.fileNames as string[] | undefined)?.join(", ") ?? null };
+      return { icon: "📚", glyph: "lecture", tone: "news", label: "New lecture files", course, headline: `Week ${s(p.week)}: ${title}`, detail: filesDetail(p) };
 
     case "item_removed":
       return { icon: "🗑️", glyph: "removed", tone: "news", label: "Assignment removed from the LMS", course, headline: title, detail: null };

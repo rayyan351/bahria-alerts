@@ -30,7 +30,7 @@ const ZAIN = "02-000000-333";
 const keys = generateVaultKeys();
 
 const assignment = (number: string, title: string, deadlineIso: string | null, over: Partial<LmsAssignment> = {}): LmsAssignment => ({
-  key: `${number}::${title.toLowerCase()}#1`, number, title, fileName: `${title}.docx`, solutionFileName: null,
+  key: `${number}::${title.toLowerCase()}#1`, number, title, fileName: `${title}.docx`, solutionFileName: null, hasFile: true, hasSolution: false,
   deadline: deadlineIso ? { iso: deadlineIso, raw: deadlineIso } : null,
   originalDeadline: deadlineIso ? { iso: deadlineIso, raw: deadlineIso } : null,
   extension: null, actionText: "Submit", personal: { submitted: false, marks: null }, ...over,
@@ -64,6 +64,8 @@ class FakeWorld {
    */
   failures: Record<string, PortalErrorCode[]> = {};
   calls: string[] = [];
+  /** The LMS since 17 Nov 2026: dropdown ids are opaque, so the offered-course id isn't on the page. */
+  opaque = false;
 
   student(enrollment: string, over: Partial<FakeStudent> = {}): FakeStudent {
     const s: FakeStudent = { password: "pw", courses: [DSA, COAL], attendance: [], results: [], timetable: [], submitted: new Set(), ...over };
@@ -113,7 +115,9 @@ class FakeSession implements Portal {
     this.world.hit(this.who, "getLmsContext");
     return {
       semesters: [{ code: "20263", year: 2026, term: "Fall" as const, label: "Fall-2026", encodedId: "MjAyNjM%3D", selected: true }],
-      courses: this.me().courses.map((encodedId) => ({ encodedId, ...this.world.courses[encodedId]!, selected: false })),
+      courses: this.me().courses.map((encodedId) => ({
+        encodedId, ...this.world.courses[encodedId]!, ...(this.world.opaque ? { offeredCourseId: null } : {}), selected: false,
+      })),
     };
   }
   async getAssignments(_s: string, c: string) {
@@ -973,5 +977,55 @@ describe("the mark watch", () => {
     expect(r.stats.problems.filter((p) => p.startsWith("LOGIN_FAILED"))).toHaveLength(1);
     expect(recipients(mailer.take())).toEqual(["ali@example.com", "zain@example.com"]);
     expect((await account(SARA)).loginFailures).toBe(1); // tried once, not again in the same run
+  });
+});
+
+describe("the LMS's opaque ids (17 Nov 2026)", () => {
+  const lesson = (offeredCourseId: string, courseTitle: string): CmsTimetableClass => ({ offeredCourseId, courseTitle, className: "A", weekDay: 2, startMinute: 600, minutes: 60, room: "E-1" });
+  const someAttendance: CmsAttendanceRow = {
+    courseCode: "CSC 221", courseTitle: "Data Structures & Algorithm", offeredCourseTitle: "Data Structures & Algorithm", creditHours: 3, classSection: "A",
+    presentHours: 9, absentHours: 0, totalHours: 9, percentage: 100,
+  };
+
+  it("courses are matched to their class sections by the timetable: nothing is duplicated or re-announced", async () => {
+    world.student(OWNER, { attendance: [someAttendance], timetable: [lesson("151745", "Data Structures & Algorithm"), lesson("151748", "COAL Lab")] });
+    await cycle();
+    mailer.take();
+    const coursesBefore = (await handle.db.select().from(schema.courses)).length;
+    const itemsBefore = (await itemRows()).length;
+
+    world.opaque = true;
+    advance(30 * MIN);
+    const r = await cycle();
+    expect(r.status).toBe("ok");
+    expect(mailer.take()).toEqual([]);
+    expect((await handle.db.select().from(schema.courses)).length).toBe(coursesBefore);
+    expect((await itemRows()).length).toBe(itemsBefore);
+
+    // And a new assignment is still announced, in the right course.
+    world.assignments[DSA]!.push(assignment("3", "Graphs", "2026-12-05T23:55:00+05:00"));
+    advance(30 * MIN);
+    await cycle();
+    const [mail] = mailer.take();
+    expect(mail!.text).toContain("Graphs");
+    expect(mail!.text).toContain("Data Structures & Algorithm");
+  });
+
+  it("without a timetable match, the course the student was already in stands in; an unknown one is skipped, and they keep their courses", async () => {
+    world.student(OWNER, { attendance: [someAttendance], timetable: [lesson("151745", "Data Structures & Algorithm")] });
+    await cycle(); // COAL is known from this (old-format) visit
+    world.opaque = true;
+    advance(30 * MIN);
+    expect((await cycle()).status).toBe("ok"); // COAL found through the existing enrollment
+
+    world.students[normaliseEnrollment(OWNER)]!.courses = [DSA, COAL, PHY]; // a course nobody can place
+    world.assignments[PHY] = [assignment("1", "Vectors", "2026-12-01T23:55:00+05:00")];
+    advance(30 * MIN);
+    const r = await cycle();
+    expect(r.stats.problems).toContain("COURSE_UNMATCHED@owner");
+    const enrolled = await handle.db.select().from(schema.enrollments);
+    expect(enrolled).toHaveLength(2);
+    expect((await handle.db.select().from(schema.courses)).map((c) => c.title).sort()).toEqual(["COAL Lab", "Data Structures & Algorithm"]);
+    expect(mailer.take().filter((m) => m.text.includes("Vectors"))).toEqual([]);
   });
 });

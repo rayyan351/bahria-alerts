@@ -7,7 +7,7 @@ import {
   parsePageContext,
   parseQuizzes,
 } from "../../src/lms/parsers.js";
-import { FAKE_STUDENT_ID, lmsPage } from "../helpers.js";
+import { FAKE_STUDENT_ID, lmsPage, lmsPageOpaque } from "../helpers.js";
 
 const expectPortalError = (fn: () => unknown, code: Parameters<typeof isPortalError>[1]) => {
   try {
@@ -150,5 +150,34 @@ describe("empty states", () => {
 
   it("announcements", () => {
     expect(parseAnnouncements(lmsPage("announcements-empty.table.html"))).toEqual([]);
+  });
+});
+
+describe("the LMS since 17 Nov 2026: opaque ids and download keys", () => {
+  it("reads semesters from their labels and keeps each token to put back in URLs", () => {
+    const ctx = parsePageContext(lmsPageOpaque("assignments-basic.table.html"));
+    expect(ctx.semesters.map((s) => s.code)).toEqual(["20263", "20262", "20261", "20253", "20252", "20251", "20193"]);
+    expect(ctx.semesters[0]).toMatchObject({ label: "Fall-2026", selected: true });
+    expect(ctx.semesters[0]!.encodedId).toMatch(/^A[\w-]+$/);
+  });
+
+  it("lists every course with its token and title, and no offered-course id (it isn't on the page any more)", () => {
+    const ctx = parsePageContext(lmsPageOpaque("assignments-basic.table.html"));
+    expect(ctx.courses).toHaveLength(9);
+    expect(ctx.courses.find((c) => c.selected)).toMatchObject({ title: "Data Structures & Algorithm", offeredCourseId: null });
+    expect(ctx.courses.every((c) => /^A[\w-]+$/.test(c.encodedId))).toBe(true);
+  });
+
+  it("assignments still parse; file names are unknown, but whether the files and solution are there is not", () => {
+    const [first, second] = parseAssignments(lmsPageOpaque("assignments-marked.table.html"));
+    expect(first).toMatchObject({ fileName: null, hasFile: true, hasSolution: false });
+    expect(second).toMatchObject({ fileName: null, solutionFileName: null, hasFile: true, hasSolution: true });
+    expect(parseAssignments(lmsPage("assignments-marked.table.html"))[1]).toMatchObject({ hasFile: true, hasSolution: true });
+  });
+
+  it("lecture notes count their files when the names can't be read", () => {
+    const weeks = parseLectureNotes(lmsPageOpaque("lecture-notes.table.html"));
+    expect(weeks.map((w) => [w.week, w.fileNames.length, w.fileCount])).toEqual([["1", 0, 1], ["2", 0, 2], ["3", 0, 1]]);
+    expect(parseLectureNotes(lmsPage("lecture-notes.table.html"))[1]).toMatchObject({ fileCount: 2, fileNames: ["Week-02-Searching.pptx", "Week-02-Binary-Search-Notes.pdf"] });
   });
 });

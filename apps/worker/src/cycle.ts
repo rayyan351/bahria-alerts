@@ -14,7 +14,7 @@ import type { Pusher } from "./notifier/pusher.js";
 import type { WidgetWaker } from "./notifier/waker.js";
 import {
   applyDiff, coursesWithDeadlineWithin, getLastCheck, getState, loadAccounts, loadReminderCandidates, loadStoredItems, recordEvent,
-  saveEnrollments, saveItemStatus, setState, submittedBy, updateAccount, upsertCourse, type Account, type Course, type User,
+  saveEnrollments, saveItemStatus, sectionIdsByTitle, setState, submittedBy, updateAccount, upsertCourse, type Account, type Course, type User,
 } from "./store.js";
 
 const { attendanceSnapshots, checkRuns, events, resultSnapshots, timetableClasses, widgetKeys } = schema;
@@ -329,12 +329,26 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
 
     const ctx = await withReauth(() => portal.getLmsContext());
     const semester = ctx.semesters.find((s) => s.selected) ?? ctx.semesters[0]!;
+    // The LMS ids are opaque tokens now (17 Nov 2026): each course's section comes from the timetable.
+    const sectionOf = await sectionIdsByTitle(db, a.userId, semester.code);
     const mine: Course[] = [];
+    let unmatched = 0;
     for (const c of ctx.courses) {
-      mine.push(await upsertCourse(db, { semesterCode: semester.code, semesterEncodedId: semester.encodedId, offeredCourseId: c.offeredCourseId, encodedId: c.encodedId, title: c.title }));
+      const offeredCourseId = c.offeredCourseId ?? sectionOf(c.title);
+      if (!offeredCourseId) {
+        unmatched += 1;
+        continue;
+      }
+      mine.push(await upsertCourse(db, { semesterCode: semester.code, semesterEncodedId: semester.encodedId, offeredCourseId, encodedId: c.encodedId, title: c.title }));
     }
-    await saveEnrollments(db, a.userId, mine.map((c) => c.id), now);
-    a.courseIds = mine.map((c) => c.id);
+    if (unmatched > 0) {
+      // Not knowing a course's section is no reason to drop the student from it: keep what we had.
+      log.warn("Some LMS courses couldn't be matched to a class section; they are skipped this time", { account: label, unmatched });
+      problem("COURSE_UNMATCHED", label);
+    } else {
+      await saveEnrollments(db, a.userId, mine.map((c) => c.id), now);
+      a.courseIds = mine.map((c) => c.id);
+    }
 
     // ----- class pages of the courses this account carries -----
     const statusFresh = new Set<string>();
