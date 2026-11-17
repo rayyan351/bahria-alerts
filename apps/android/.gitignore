@@ -9,5 +9,6 @@ local.properties
 
 # The signing key and its passwords: NEVER commit. Back them up somewhere safe (see README.md).
 keystore.properties
+app/google-services.json
 *.jks
 *.keystore

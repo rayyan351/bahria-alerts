@@ -1,22 +1,23 @@
 import {
-  diffAttendance, diffItems, diffResults, keyResults, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
-  nextAfterClassCheck, observeQuiz, pickFallbackCarrier, planAccountRuns, planReminders, scheduleFromCredits, scheduleFromSlots, slotsForCourse,
-  type AccountRun, type CourseSchedule, type ItemType, type ObservedItem,
+  classmatesToRead, diffAttendance, diffItems, diffResults, keyResults, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
+  nextAfterClassCheck, observeQuiz, pickFallbackCarrier, pickScouts, pktDay, planAccountRuns, planReminders, scheduleFromCredits, scheduleFromSlots,
+  slotsForCourse, watchGroups, type AccountRun, type CourseSchedule, type ItemType, type ObservedItem, type PersonalEvent, type WatchStudent,
 } from "@bahria-alerts/core";
 import { schema, type Db } from "@bahria-alerts/db";
 import { isPortalError, type BahriaPortalClient, type CmsCredentials, type CmsTimetableClass, type PortalErrorCode } from "@bahria-alerts/portal-client";
 import { isVaultError, open } from "@bahria-alerts/vault";
-import { eq } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import type { Logger } from "./logger.js";
 import { flushDeliveries } from "./notifier/deliver.js";
 import type { Mailer } from "./notifier/mailer.js";
 import type { Pusher } from "./notifier/pusher.js";
+import type { WidgetWaker } from "./notifier/waker.js";
 import {
   applyDiff, coursesWithDeadlineWithin, getLastCheck, getState, loadAccounts, loadReminderCandidates, loadStoredItems, recordEvent,
   saveEnrollments, saveItemStatus, setState, submittedBy, updateAccount, upsertCourse, type Account, type Course, type User,
 } from "./store.js";
 
-const { attendanceSnapshots, checkRuns, resultSnapshots, timetableClasses } = schema;
+const { attendanceSnapshots, checkRuns, events, resultSnapshots, timetableClasses, widgetKeys } = schema;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 /** The timetable barely changes, so it is read at most once a day per student (one extra CMS page). */
@@ -40,6 +41,8 @@ export interface CycleDeps {
   mailer: Mailer;
   /** Absent when no VAPID keys are set: push deliveries then wait. */
   pusher?: Pusher | undefined;
+  /** Wakes Android widgets after an attendance mark (Firebase). Absent when FCM_SERVICE_ACCOUNT isn't set. */
+  waker?: WidgetWaker | undefined;
   log: Logger;
   now: () => Date;
   attendanceWarnBelow: number;
@@ -47,10 +50,38 @@ export interface CycleDeps {
   budgetMs?: number;
 }
 
+/**
+ * "full": the regular check (class pages, personal pages when due, then the mark watch).
+ * "watch": only the mark watch, from the extra runs between the regular ones.
+ */
+export type CycleMode = "full" | "watch";
+
+/** A watch-only run stops starting visits after this long, well before the next one is due (5 minutes). */
+export const WATCH_BUDGET_MS = 3 * MINUTE;
+
 export interface CycleResult {
   status: "ok" | "partial" | "failed" | "skipped";
   errorCode: PortalErrorCode | "UNEXPECTED" | null;
-  stats: { accounts: number; coursesChecked: number; pagesRead: number; events: number; emailsSent: number; emailsFailed: number; pushSent: number; pushFailed: number; problems: string[] };
+  stats: {
+    accounts: number; coursesChecked: number; pagesRead: number; events: number; emailsSent: number; emailsFailed: number; pushSent: number; pushFailed: number;
+    widgetsWoken: number; problems: string[];
+  };
+}
+
+/** What this run learned about attendance, shared by the regular visits and the mark watch. */
+interface AttendanceMemo {
+  /** Students tried in this run (attendance read, or the sign-in failed): never looked at again in it. */
+  read: Set<string>;
+  /** Students whose attendance page was actually read in this run. */
+  ok: Set<string>;
+  /** Courses (attendance codes) with a new mark, per student. */
+  marked: Map<string, Set<string>>;
+}
+
+function noteMarks(memo: AttendanceMemo, userId: string, found: PersonalEvent[]): Set<string> {
+  const codes = new Set(found.filter((e) => e.kind === "attendance_marked").map((e) => String(e.payload.courseCode)));
+  if (codes.size > 0) memo.marked.set(userId, new Set([...(memo.marked.get(userId) ?? []), ...codes]));
+  return codes;
 }
 
 /** How often each kind of page is read. Assignments are the product; the rest change rarely. */
@@ -75,10 +106,14 @@ interface VisitState {
   planned: Set<string>;
 }
 
-export async function runCycle(deps: CycleDeps): Promise<CycleResult> {
+export async function runCycle(deps: CycleDeps, mode: CycleMode = "full"): Promise<CycleResult> {
   const { db, log } = deps;
   const startedAt = deps.now();
-  const result: CycleResult = { status: "ok", errorCode: null, stats: { accounts: 0, coursesChecked: 0, pagesRead: 0, events: 0, emailsSent: 0, emailsFailed: 0, pushSent: 0, pushFailed: 0, problems: [] } };
+  const result: CycleResult = {
+    status: "ok", errorCode: null,
+    stats: { accounts: 0, coursesChecked: 0, pagesRead: 0, events: 0, emailsSent: 0, emailsFailed: 0, pushSent: 0, pushFailed: 0, widgetsWoken: 0, problems: [] },
+  };
+  const memo: AttendanceMemo = { read: new Set(), ok: new Set(), marked: new Map() };
   const [run] = await db.insert(checkRuns).values({ startedAt }).returning({ id: checkRuns.id });
 
   const problem: Problem = (code, where) => {
@@ -87,7 +122,9 @@ export async function runCycle(deps: CycleDeps): Promise<CycleResult> {
   };
 
   try {
-    await visitAccounts(deps, result, problem, startedAt);
+    if (mode === "full") await visitAccounts(deps, result, problem, startedAt, memo);
+    const budget = mode === "watch" ? WATCH_BUDGET_MS : (deps.budgetMs ?? DEFAULT_BUDGET_MS);
+    await watchMarks(deps, result, problem, memo, () => deps.now().getTime() - startedAt.getTime() > budget);
   } catch (err) {
     result.status = "failed";
     result.errorCode = isPortalError(err) ? err.code : "UNEXPECTED";
@@ -106,6 +143,9 @@ export async function runCycle(deps: CycleDeps): Promise<CycleResult> {
     if (result.status === "ok") result.status = "partial";
   }
 
+  // The alert is out: now refresh those students' home-screen widgets too.
+  if (memo.marked.size > 0) result.stats.widgetsWoken = await wakeWidgets(deps, [...memo.marked.keys()]);
+
   if (result.status === "ok" && result.stats.accounts === 0) result.status = "skipped";
   await db.update(checkRuns).set({ finishedAt: deps.now(), status: result.status, errorCode: result.errorCode, stats: result.stats }).where(eq(checkRuns.id, run!.id));
   log.info(`Cycle ${result.status}`, { ...result.stats, errorCode: result.errorCode });
@@ -113,7 +153,7 @@ export async function runCycle(deps: CycleDeps): Promise<CycleResult> {
 }
 
 /** Plans who signs in, visits them in order, then finds stand-in carriers for any course left unread. */
-async function visitAccounts(deps: CycleDeps, result: CycleResult, problem: Problem, startedAt: Date): Promise<void> {
+async function visitAccounts(deps: CycleDeps, result: CycleResult, problem: Problem, startedAt: Date, memo: AttendanceMemo): Promise<void> {
   const accounts = await loadAccounts(deps.db, startedAt);
   const byId = new Map(accounts.map((a) => [a.userId, a]));
   const plan = planAccountRuns(accounts, startedAt);
@@ -122,7 +162,7 @@ async function visitAccounts(deps: CycleDeps, result: CycleResult, problem: Prob
   const overBudget = () => deps.now().getTime() - startedAt.getTime() > (deps.budgetMs ?? DEFAULT_BUDGET_MS);
 
   const visit = async (run: AccountRun) => {
-    await visitAccount(deps, byId.get(run.userId)!, run, state, result, problem);
+    await visitAccount(deps, byId.get(run.userId)!, run, state, result, problem, memo);
     for (const c of run.carrierFor) if (!state.scanned.has(c)) uncovered.add(c);
     for (const c of state.scanned) uncovered.delete(c);
   };
@@ -169,12 +209,14 @@ function resolvePassword(deps: CycleDeps, a: Account): PasswordResult {
  * courses they carry, and their submission state for deadlines coming up.
  * Throws only for problems that affect everyone (portal down); everything else stays with this account.
  */
-async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state: VisitState, result: CycleResult, problem: Problem): Promise<void> {
+async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state: VisitState, result: CycleResult, problem: Problem, memo: AttendanceMemo): Promise<void> {
   const { db, log } = deps;
   const label = labelOf(a);
   state.tried.add(a.userId);
   result.stats.accounts += 1;
 
+  // Signed in to (or tried) in this run: the mark watch won't sign in again for them until the next.
+  memo.read.add(a.userId);
   const pw = resolvePassword(deps, a);
   if ("skip" in pw) {
     problem("VAULT_KEY", label);
@@ -236,14 +278,23 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
 
   // ----- their own CMS pages -----
   if (run.personal) {
-    for (const [name, sync] of [["attendance", syncAttendance], ["results", syncResults]] as const) {
-      try {
-        result.stats.events += await sync(deps, portal, a.userId);
-        result.stats.pagesRead += 1;
-      } catch (err) {
-        await tolerated(err, `${name}:${label}`);
-        personalOk = false;
-      }
+    try {
+      const found = await syncAttendance(deps, portal, a.userId);
+      result.stats.events += found.length;
+      result.stats.pagesRead += 1;
+      noteMarks(memo, a.userId, found);
+      memo.ok.add(a.userId);
+      await updateAccount(db, a.userId, { attendanceCheckedAt: now }, now);
+    } catch (err) {
+      await tolerated(err, `attendance:${label}`);
+      personalOk = false;
+    }
+    try {
+      result.stats.events += await syncResults(deps, portal, a.userId);
+      result.stats.pagesRead += 1;
+    } catch (err) {
+      await tolerated(err, `results:${label}`);
+      personalOk = false;
     }
   }
 
@@ -341,6 +392,130 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
   );
 }
 
+/**
+ * The mark watch (packages/core/src/watch.ts): for each class waiting for its attendance mark, one
+ * student is looked at; when their class is marked, everyone else in it is read straight away.
+ * Classmates of anyone whose mark the regular visits already found this run come first.
+ */
+async function watchMarks(deps: CycleDeps, result: CycleResult, problem: Problem, memo: AttendanceMemo, overBudget: () => boolean): Promise<void> {
+  const { db } = deps;
+  const now = deps.now();
+  // Survey-locked students would only spend a sign-in; paused ones never sign in.
+  const accounts = (await loadAccounts(db, now)).filter((a) => a.status === "active" && !a.surveyLocked);
+  if (accounts.length === 0) return;
+  const ids = accounts.map((a) => a.userId);
+  const { weekDay, midnight } = pktDay(now);
+  const slots = await db.select().from(timetableClasses).where(and(inArray(timetableClasses.userId, ids), eq(timetableClasses.weekDay, weekDay)));
+  if (slots.length === 0) return;
+
+  const [marks, checked] = await Promise.all([
+    db.select({ userId: events.userId, createdAt: events.createdAt, payload: events.payload }).from(events)
+      .where(and(inArray(events.userId, ids), eq(events.kind, "attendance_marked"), gte(events.createdAt, midnight))),
+    db.select({ userId: schema.portalAccounts.userId, at: schema.portalAccounts.attendanceCheckedAt }).from(schema.portalAccounts).where(inArray(schema.portalAccounts.userId, ids)),
+  ]);
+  const checkedAt = new Map(checked.map((c) => [c.userId, c.at]));
+  const students: WatchStudent[] = accounts.map((a) => ({
+    userId: a.userId,
+    slots: slots.filter((s) => s.userId === a.userId),
+    marks: marks.flatMap((m) =>
+      m.userId === a.userId && typeof m.payload.courseCode === "string"
+        ? [{ courseCode: m.payload.courseCode, createdAt: m.createdAt, presentDelta: Number(m.payload.presentDelta) || 0, absentDelta: Number(m.payload.absentDelta) || 0 }]
+        : [],
+    ),
+    attendanceCheckedAt: checkedAt.get(a.userId) ?? null,
+  }));
+
+  const groups = watchGroups(students, now);
+  if (groups.length === 0) return;
+  const byId = new Map(accounts.map((a) => [a.userId, a]));
+  let queue = [...[...memo.marked].flatMap(([userId, codes]) => classmatesToRead(groups, userId, codes)), ...pickScouts(groups, students, now, memo.ok, memo.read)];
+
+  // Each pass tries new students only, so this ends: when a scout can't sign in, the next pass
+  // picks someone else from that class.
+  while (queue.length > 0) {
+    while (queue.length > 0) {
+      const userId = queue.shift()!;
+      if (memo.read.has(userId)) continue;
+      if (overBudget()) {
+        deps.log.info("Mark watch: out of time, the rest wait for the next run", { left: new Set(queue.filter((q) => !memo.read.has(q))).size + 1 });
+        return;
+      }
+      const codes = await watchVisit(deps, byId.get(userId)!, memo, result, problem);
+      if (codes.size > 0) queue.unshift(...classmatesToRead(groups, userId, codes));
+    }
+    queue = pickScouts(groups, students, now, memo.ok, memo.read);
+  }
+}
+
+/** A quick look at one student's attendance page: sign in, read it, done. Returns the courses newly marked. */
+async function watchVisit(deps: CycleDeps, a: Account, memo: AttendanceMemo, result: CycleResult, problem: Problem): Promise<Set<string>> {
+  const { db } = deps;
+  const label = labelOf(a);
+  memo.read.add(a.userId);
+  result.stats.accounts += 1;
+
+  const pw = resolvePassword(deps, a);
+  if ("skip" in pw) {
+    problem("VAULT_KEY", label);
+    return new Set();
+  }
+  if ("pause" in pw) {
+    await pauseAccount(deps, a, "needs_signin");
+    problem("NEEDS_SIGNIN", label);
+    return new Set();
+  }
+
+  const portal = deps.createPortal();
+  try {
+    await portal.signIn({ enrollment: a.enrollment, password: pw.password, campusId: a.campusId });
+  } catch (err) {
+    if (isPortalError(err, "LOGIN_FAILED")) {
+      await noteLoginFailure(deps, a);
+      problem("LOGIN_FAILED", label);
+      return new Set();
+    }
+    if (isPortalError(err, "SURVEY_LOCK")) {
+      await noteSurveyLock(deps, a, result);
+      problem("SURVEY_LOCK", label);
+      return new Set();
+    }
+    throw err;
+  }
+
+  const now = deps.now();
+  a.loginFailures = 0;
+  a.lastSignInAt = now;
+  try {
+    const found = await syncAttendance(deps, portal, a.userId);
+    result.stats.pagesRead += 1;
+    result.stats.events += found.length;
+    await updateAccount(db, a.userId, { loginFailures: 0, lastSignInAt: now, attendanceCheckedAt: now }, now);
+    memo.ok.add(a.userId);
+    return noteMarks(memo, a.userId, found);
+  } catch (err) {
+    await updateAccount(db, a.userId, { loginFailures: 0, lastSignInAt: now }, now);
+    if (!(await tolerate(deps, a, err, `attendance:${label}`, problem, result))) throw err;
+    return new Set();
+  }
+}
+
+/** Sends a silent "refresh" to the widgets of these students. Never fails the check. */
+async function wakeWidgets(deps: CycleDeps, userIds: string[]): Promise<number> {
+  if (!deps.waker) return 0;
+  try {
+    const rows = await deps.db.select({ token: widgetKeys.pushToken }).from(widgetKeys).where(and(inArray(widgetKeys.userId, userIds), isNotNull(widgetKeys.pushToken)));
+    const tokens = [...new Set(rows.map((r) => r.token!))];
+    if (tokens.length === 0) return 0;
+    const r = await deps.waker.wake(tokens);
+    if (r.gone.length > 0) await deps.db.update(widgetKeys).set({ pushToken: null }).where(inArray(widgetKeys.pushToken, r.gone));
+    if (r.failed > 0) deps.log.warn("Some widgets could not be woken", { failed: r.failed });
+    return r.sent;
+  } catch (err) {
+    deps.log.warn("Could not wake widgets", { message: (err as Error).message });
+    return 0;
+  }
+}
+
 function fetchItems(portal: Portal, type: ItemType, course: Course): Promise<ObservedItem[]> {
   const args = [course.semesterEncodedId, course.encodedId] as const;
   switch (type) {
@@ -429,7 +604,7 @@ async function noteSurveyLock(deps: CycleDeps, a: Account, result: CycleResult):
  * each course meets (and so how many may be missed this semester). A timetable that can't be read
  * never blocks attendance: the last known hours stay, else credit hours stand in.
  */
-async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): Promise<number> {
+async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): Promise<PersonalEvent[]> {
   const rows = await portal.getAttendance();
   const now = deps.now();
   const before = new Map((await deps.db.select().from(attendanceSnapshots).where(eq(attendanceSnapshots.userId, userId))).map((p) => [p.courseCode, p]));
@@ -468,6 +643,7 @@ async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): 
   return deps.db.transaction(async (tx) => {
     const prev = await tx.select().from(attendanceSnapshots).where(eq(attendanceSnapshots.userId, userId));
     const found = diffAttendance(prev, rows, { baseline: prev.length === 0, schedules });
+    // Stamped with the checker's clock: the Today screen and the mark watch compare it with class times.
     for (const r of rows) {
       const s = schedules.get(r.courseCode) ?? null;
       const values = {
@@ -477,7 +653,7 @@ async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): 
       };
       await tx.insert(attendanceSnapshots).values({ userId, courseCode: r.courseCode, ...values }).onConflictDoUpdate({ target: [attendanceSnapshots.userId, attendanceSnapshots.courseCode], set: values });
     }
-    for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload });
+    for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload, createdAt: now });
 
     // A fresh timetable replaces their stored class times (for the Today screen and after-class checks).
     if (slots) {
@@ -493,7 +669,7 @@ async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): 
         );
       }
     }
-    return found.length;
+    return found;
   });
 }
 

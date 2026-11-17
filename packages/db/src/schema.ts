@@ -40,6 +40,8 @@ export const portalAccounts = pgTable(
     nextCheckAt: ts("next_check_at").notNull().defaultNow(),
     /** Last time their personal pages were all read successfully. Shown as "last checked". */
     lastCheckedAt: ts("last_checked_at"),
+    /** Last time their attendance page was read: by a full personal check, or a quick "mark watch" look after class. */
+    attendanceCheckedAt: ts("attendance_checked_at"),
     lastSignInAt: ts("last_sign_in_at"),
     /** Error code of the last check that went wrong, cleared by the next good one. */
     lastErrorCode: text("last_error_code"),
@@ -284,6 +286,8 @@ export const widgetKeys = pgTable(
     createdAt: createdAt(),
     /** Updated at most every 10 minutes, so settings can show which widgets are still in use. */
     lastUsedAt: ts("last_used_at"),
+    /** The app's Firebase Cloud Messaging token, so the checker can wake the widget the moment a mark is found. */
+    pushToken: text("push_token"),
   },
   (t) => [index("widget_keys_user_idx").on(t.userId)],
 );

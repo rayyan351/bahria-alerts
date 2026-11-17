@@ -556,6 +556,30 @@ describe("the Android widget", () => {
     expect((await card(third.key)).status).toBe(200);
   });
 
+  it("the app hands over its Firebase token with its key; a reconnected phone's token moves to the new key", async () => {
+    const sara = await signedIn();
+    const put = (key: string | null, payload: unknown) => {
+      const r = req("PUT", "/api/widget/push-token", { origin: null, body: payload });
+      if (key) r.headers.set("authorization", `Bearer ${key}`);
+      return api.widgetPushToken(r, deps, {});
+    };
+    const TOKEN = "fcm-token_abc:APA91b-0123456789";
+    const first = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    expect((await card(first.key)).status).toBe(200);
+    expect((await put(null, { token: TOKEN })).status).toBe(401);
+    expect((await put("bawk_unknown", { token: TOKEN })).status).toBe(401);
+    expect((await put(first.key, { token: "bad token with spaces and more" })).status).toBe(400);
+    expect((await put(first.key, { token: TOKEN })).status).toBe(200);
+    expect((await handle.db.select().from(schema.widgetKeys))[0]!.pushToken).toBe(TOKEN);
+
+    advance(MIN);
+    const second = await body(await api.createWidget(req("POST", "/api/widget-keys", { cookie: sara.cookie, body: {} }), deps, {}));
+    expect((await card(second.key)).status).toBe(200);
+    expect((await put(second.key, { token: TOKEN })).status).toBe(200);
+    const rows = await handle.db.select().from(schema.widgetKeys);
+    expect(rows.filter((r) => r.pushToken === TOKEN).map((r) => r.id)).toEqual([second.id]);
+  });
+
   it("the app can disconnect itself with its own key, and nothing else", async () => {
     const sara = await signedIn();
     const ali = await signedIn(ALI);

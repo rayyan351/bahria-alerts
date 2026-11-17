@@ -163,6 +163,8 @@ interface NewEvent {
   itemId?: string | null;
   payload: Record<string, unknown>;
   dedupeKey?: string | null;
+  /** When it happened, by the checker's clock. Defaults to the database's. */
+  createdAt?: Date;
 }
 
 /** Who gets an event: the student for personal ones; everyone taking the course (and not muting it) for class ones. */
@@ -195,6 +197,7 @@ export async function recordEvent(tx: Conn, e: NewEvent, opts: { skipUserIds?: s
     .values({
       kind: e.kind, audience: e.audience, userId: e.audience === "personal" ? (e.userId ?? null) : null,
       courseId: e.courseId ?? null, itemId: e.itemId ?? null, payload: e.payload, dedupeKey: e.dedupeKey ?? null,
+      ...(e.createdAt ? { createdAt: e.createdAt } : {}),
     })
     .onConflictDoNothing({ target: events.dedupeKey })
     .returning({ id: events.id });

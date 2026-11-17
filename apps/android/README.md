@@ -29,6 +29,19 @@ WorkManager, about 1 MB. Not on the Play Store: students install the APK from th
 Keep `applicationId` (`app/build.gradle.kts`) and `ANDROID_PACKAGE` (`apps/web/src/server/widget.ts`)
 the same, or the connect link opens nothing.
 
+## Instant refresh (Firebase)
+
+When the checker finds an attendance mark it sends the phone a silent Firebase Cloud Messaging
+message (`{t: "refresh"}`, nothing else) and `PushService` fetches the card at once. The app sends
+its token to `PUT /api/widget/push-token` (`Push.ensureRegistered`, after each successful refresh,
+once per key and token).
+
+- `app/google-services.json` (from the Firebase console, gitignored) is read by `app/build.gradle.kts`
+  into `BuildConfig.FCM_*`. Without it the app builds without Firebase settings and simply refreshes
+  every 30 minutes.
+- The worker needs `FCM_SERVICE_ACCOUNT` (the service account JSON, base64 on one line) in
+  `apps/worker/.env`, then `neon deploy`.
+
 ## Build (Windows, PowerShell)
 
 The tools live in `C:\Users\hp\android-dev` (no admin rights; delete the folder to remove them):

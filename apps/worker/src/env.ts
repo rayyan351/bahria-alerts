@@ -22,6 +22,11 @@ const schema = z.object({
   VAPID_PRIVATE_KEY: z.string().optional(),
   /** Contact the push services can use about our messages. Defaults to mailto:OWNER_EMAIL. */
   VAPID_SUBJECT: z.string().optional(),
+  /**
+   * Firebase service account (JSON, or base64 of it) for waking Android widgets the moment a mark
+   * is found. Optional: without it widgets refresh on their own every 30 minutes.
+   */
+  FCM_SERVICE_ACCOUNT: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;

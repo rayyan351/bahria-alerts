@@ -27,6 +27,8 @@ export default defineConfig({
         VAPID_PUBLIC_KEY: optional("VAPID_PUBLIC_KEY"),
         VAPID_PRIVATE_KEY: optional("VAPID_PRIVATE_KEY"),
         VAPID_SUBJECT: optional("VAPID_SUBJECT"),
+        // Wakes Android widgets the moment a mark is found (Firebase service account JSON, base64).
+        FCM_SERVICE_ACCOUNT: optional("FCM_SERVICE_ACCOUNT"),
       },
     },
   },
@@ -37,6 +39,10 @@ export default defineConfig({
     "checks-day": { type: "schedule", function: "checker", cron: "*/30 3-17 * * *" },
     // Every 2 hours overnight: 11 pm, 1 am, 3 am, 5 am, 7 am Pakistan time.
     "checks-night": { type: "schedule", function: "checker", cron: "0 18,20,22,0,2 * * *" },
+    // The mark watch, between the regular checks: every 5 minutes from 8:05 am to 6:55 pm Pakistan
+    // time. Each run only looks at one student per class still waiting for its attendance mark,
+    // and does nothing (one database query) when no class is waiting. See packages/core/src/watch.ts.
+    "checks-watch": { type: "schedule", function: "checker", cron: "5,10,15,20,25,35,40,45,50,55 3-13 * * *" },
   },
 
   // Branch policy: per-branch tuning

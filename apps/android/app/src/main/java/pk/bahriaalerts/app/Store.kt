@@ -51,13 +51,13 @@ object Store {
     fun key(c: Context): String? = prefs(c).getString("key", null)
 
     fun connect(c: Context, key: String) {
-        prefs(c).edit().putString("key", key).remove("card").remove("error").putBoolean("revoked", false).apply()
+        prefs(c).edit().putString("key", key).remove("card").remove("error").remove("pushRegistered").putBoolean("revoked", false).apply()
         changed(c)
     }
 
     /** Forgets the key. `revoked`: the server refused it, so the widget asks to connect again. */
     fun disconnect(c: Context, revoked: Boolean = false) {
-        prefs(c).edit().remove("key").remove("card").remove("error").remove("refreshingSince").putBoolean("revoked", revoked).apply()
+        prefs(c).edit().remove("key").remove("card").remove("error").remove("refreshingSince").remove("pushRegistered").putBoolean("revoked", revoked).apply()
         changed(c)
     }
 
@@ -71,6 +71,13 @@ object Store {
     fun setError(c: Context, message: String) {
         prefs(c).edit().putString("error", message).apply()
         changed(c)
+    }
+
+    /** "key|token" last saved on the server, so the token is sent once per key and token. */
+    fun pushRegistered(c: Context): String? = prefs(c).getString("pushRegistered", null)
+
+    fun setPushRegistered(c: Context, value: String) {
+        prefs(c).edit().putString("pushRegistered", value).apply()
     }
 
     fun setRefreshing(c: Context, on: Boolean) {

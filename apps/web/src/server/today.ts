@@ -32,6 +32,8 @@ export interface Today {
   next: { daysAhead: number; date: string; classes: TodayClass[] } | null;
 }
 
+const latest = (a: Date | null, b: Date | null) => (a && b ? (a > b ? a : b) : (a ?? b));
+
 /** One student's day: their classes, whether each finished one was marked, and how much each course allows. */
 export async function getToday(deps: WebDeps, userId: string): Promise<Today> {
   const now = deps.now();
@@ -39,7 +41,10 @@ export async function getToday(deps: WebDeps, userId: string): Promise<Today> {
 
   const [slots, [account], marks, attendance] = await Promise.all([
     deps.db.select().from(timetableClasses).where(eq(timetableClasses.userId, userId)),
-    deps.db.select({ lastCheckedAt: portalAccounts.lastCheckedAt, nextCheckAt: portalAccounts.nextCheckAt }).from(portalAccounts).where(eq(portalAccounts.userId, userId)),
+    deps.db
+      .select({ lastCheckedAt: portalAccounts.lastCheckedAt, attendanceCheckedAt: portalAccounts.attendanceCheckedAt, nextCheckAt: portalAccounts.nextCheckAt })
+      .from(portalAccounts)
+      .where(eq(portalAccounts.userId, userId)),
     deps.db
       .select({ createdAt: events.createdAt, payload: events.payload })
       .from(events)
@@ -71,7 +76,8 @@ export async function getToday(deps: WebDeps, userId: string): Promise<Today> {
   return {
     now: now.toISOString(),
     hasTimetable: slots.length > 0,
-    checkedAt: account?.lastCheckedAt?.toISOString() ?? null,
+    // The newest look at their attendance: a full check, or a quick one by the mark watch.
+    checkedAt: latest(account?.lastCheckedAt ?? null, account?.attendanceCheckedAt ?? null)?.toISOString() ?? null,
     nextCheckAt: account?.nextCheckAt?.toISOString() ?? null,
     today: todays.map((s) => toClass(s, midnight, markFor(s, todays, markEvents, midnight))),
     next: nextDay && nextStart ? { daysAhead: nextDay.daysAhead, date: nextStart.toISOString(), classes: nextDay.sittings.map((s) => toClass(s, nextStart, null)) } : null,

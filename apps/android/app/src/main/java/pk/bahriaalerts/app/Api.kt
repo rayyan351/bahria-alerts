@@ -41,6 +41,22 @@ object Api {
         }
     }
 
+    /** Hands the server this phone's Firebase token. True once it is saved. */
+    fun putPushToken(key: String, token: String): Boolean {
+        val conn = open("/api/widget/push-token", key, "PUT")
+        return try {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            val body = org.json.JSONObject().put("token", token).toString()
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            conn.responseCode in 200..299
+        } catch (e: Exception) {
+            false
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** True once the server has forgotten the key (or never knew it). */
     fun revoke(key: String): Boolean {
         val conn = open("/api/widget/key", key, "DELETE")

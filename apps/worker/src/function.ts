@@ -15,6 +15,9 @@ import { consoleLogger as log } from "./logger.js";
 
 let handle: DbHandle | undefined;
 
+/** The trigger whose runs only look for new attendance marks. Must match neon.ts. */
+export const WATCH_TRIGGER = "checks-watch";
+
 function database(databaseUrl: string): DbHandle {
   if (!handle) {
     handle = connect(databaseUrl);
@@ -36,7 +39,8 @@ async function runScheduledCheck(triggerName: string): Promise<Response> {
     const env = loadEnv();
     const deps = await buildDeps(env, database(env.DATABASE_URL), log);
     log.info(`Scheduled check (${triggerName})`);
-    const result = await runExclusive(deps);
+    // The extra runs between the regular ones only do the mark watch (see neon.ts).
+    const result = await runExclusive(deps, triggerName === WATCH_TRIGGER ? "watch" : "full");
     return Response.json(result ? { status: result.status, errorCode: result.errorCode, ...result.stats } : { status: "skipped", reason: "already_running" });
   } catch (err) {
     // Settings or database problems. Logged without values; visible with `neon functions logs checker`.

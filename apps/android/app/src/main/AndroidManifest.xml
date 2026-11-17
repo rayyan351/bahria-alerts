@@ -6,6 +6,7 @@
 
     <!-- No backups or phone-to-phone copies: the widget key stays on this phone only. -->
     <application
+        android:name=".App"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -32,6 +33,15 @@
                 <data android:scheme="bahriaalerts" android:host="connect" />
             </intent-filter>
         </activity>
+
+        <!-- Silent "refresh" messages from the checker (Firebase), the moment a mark is found. -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".TodayWidgetReceiver"

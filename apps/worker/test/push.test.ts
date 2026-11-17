@@ -23,6 +23,12 @@ describe("renderPush", () => {
     expect(n).toMatchObject({ urgency: "high", ttlSeconds: 3 * 3600 });
   });
 
+  it("an attendance mark is sent as high priority, so it shows the moment it's found", () => {
+    const marked = { kind: "attendance_marked", payload: { courseCode: "GSC 121", courseTitle: "Linear Algebra", presentDelta: 1, absentDelta: 0 } };
+    expect(renderPush([marked], opts)).toMatchObject({ urgency: "high", ttlSeconds: 86_400 });
+    expect(renderPush([marked, created("A")], opts).urgency).toBe("high");
+  });
+
   it("a tap opens the alert itself (the most urgent one when there are several)", () => {
     expect(renderPush([{ ...created("Lab 10"), id: "e1" }], opts).url).toBe("/alerts?a=e1");
     const reminder = { kind: "reminder_3h", id: "e9", payload: { title: "Lab 09", courseTitle: "COAL Lab", deadline: "2026-11-16T07:00:00.000Z" } };

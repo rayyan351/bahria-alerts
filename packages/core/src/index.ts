@@ -17,3 +17,7 @@ export {
   AFTER_CLASS_CHECK_MS, markFor, nextAfterClassCheck, nextClassDay, pktDay, sittingsOn,
   type ClassSlot, type MarkEvent, type MarkState, type Sitting, type SittingMark,
 } from "./today.js";
+export {
+  classmatesToRead, pickScouts, WATCH_AFTER_END_MS, WATCH_FROM_START_MS, WATCH_MIN_GAP_MS, watchGroups,
+  type WatchGroup, type WatchSlot, type WatchStudent,
+} from "./watch.js";

@@ -1,6 +1,6 @@
 import { formatHours } from "@bahria-alerts/core";
 import { schema } from "@bahria-alerts/db";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { formatPkt } from "../lib/rounds";
 import type { WebDeps } from "./deps.js";
@@ -69,6 +69,16 @@ export async function requireWidgetKey(deps: WebDeps, req: Request): Promise<str
     await deps.db.update(widgetKeys).set({ lastUsedAt: now }).where(eq(widgetKeys.id, row.id));
   }
   return row.userId;
+}
+
+/** The app's Firebase token, so the checker can wake the widget the moment a mark is found. */
+export async function saveWidgetPushToken(deps: WebDeps, req: Request, token: string): Promise<void> {
+  const key = bearer(req);
+  if (!key.startsWith(KEY_PREFIX) || key.length > 100) throw new HttpError(401, "WIDGET_NOT_CONNECTED", "Connect the widget again from Settings.");
+  const saved = await deps.db.update(widgetKeys).set({ pushToken: token }).where(eq(widgetKeys.keyHash, hash(key))).returning({ id: widgetKeys.id });
+  if (saved.length === 0) throw new HttpError(401, "WIDGET_NOT_CONNECTED", "Connect the widget again from Settings.");
+  // One phone, one key: a token that moved to a newer key (the app reconnected) leaves the old one.
+  await deps.db.update(widgetKeys).set({ pushToken: null }).where(and(eq(widgetKeys.pushToken, token), ne(widgetKeys.id, saved[0]!.id)));
 }
 
 /** The app forgets its key (Disconnect, or a new connect link replaced it): forget it here too. Unknown keys are fine. */

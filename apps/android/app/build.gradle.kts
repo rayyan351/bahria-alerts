@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -12,6 +13,23 @@ val signing = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Firebase (instant widget refresh): app/google-services.json from the Firebase console, gitignored.
+// Without it the app builds without Firebase settings and the widget refreshes every 30 minutes.
+@Suppress("UNCHECKED_CAST")
+val firebase: Map<String, String> = rootProject.file("app/google-services.json").takeIf { it.exists() }?.let { f ->
+    val json = JsonSlurper().parse(f) as Map<String, Any?>
+    val project = json["project_info"] as Map<String, Any?>
+    val client = (json["client"] as List<Map<String, Any?>>).first {
+        ((it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == "pk.bahriaalerts.app"
+    }
+    mapOf(
+        "APP_ID" to ((client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"] as String),
+        "API_KEY" to (((client["api_key"] as List<Map<String, Any?>>).first())["current_key"] as String),
+        "PROJECT_ID" to (project["project_id"] as String),
+        "SENDER_ID" to (project["project_number"] as String),
+    )
+} ?: emptyMap()
+
 android {
     namespace = "pk.bahriaalerts.app"
     compileSdk = 35
@@ -21,10 +39,13 @@ android {
         applicationId = "pk.bahriaalerts.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
         // The only server the app talks to, and the only origin a connect link may name.
         buildConfigField("String", "APP_ORIGIN", "\"https://bahria-alerts.vercel.app\"")
+        for (name in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
+            buildConfigField("String", "FCM_$name", "\"${firebase[name] ?: ""}\"")
+        }
     }
 
     signingConfigs {
@@ -64,4 +85,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

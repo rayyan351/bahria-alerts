@@ -3,7 +3,7 @@ import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
 import { getAttendance } from "./attendance.js";
 import { getToday } from "./today.js";
-import { createWidgetKey, removeWidgetKey, requireWidgetKey, revokeOwnWidgetKey, widgetToday } from "./widget.js";
+import { createWidgetKey, removeWidgetKey, requireWidgetKey, revokeOwnWidgetKey, saveWidgetPushToken, widgetToday } from "./widget.js";
 import type { WebDeps } from "./deps.js";
 import { assertSameOrigin, clientIp, errorResponse, HttpError, json, readJson } from "./http.js";
 import { removeDevice, subscribeDevice, subscribeInput, unsubscribeInput } from "./push.js";
@@ -162,6 +162,13 @@ export const widgetCard = route(async (req, deps) => {
  */
 export const widgetDisconnect = route(async (req, deps) => {
   await revokeOwnWidgetKey(deps, req);
+  return json({ ok: true });
+});
+
+/** PUT /api/widget/push-token: the app's Firebase token. Bearer-authorised like the card, so no Origin check. */
+export const widgetPushToken = route(async (req, deps) => {
+  const { token } = await readJson(req, z.object({ token: z.string().min(20).max(4096).regex(/^[\w:.-]+$/) }));
+  await saveWidgetPushToken(deps, req, token);
   return json({ ok: true });
 });
 

@@ -862,3 +862,116 @@ describe("push notifications", () => {
     expect(JSON.parse(p!.message.payload).title).toBe("📝 New assignment");
   });
 });
+
+describe("the mark watch", () => {
+  // The clock starts Sunday 15 Nov, 10:00 am Karachi time. One made-up Sunday class, 10:30-11:30,
+  // that Sara, Ali and Zain sit together.
+  const LA_CLASS: CmsTimetableClass = { offeredCourseId: "156720", courseTitle: "Linear Algebra", className: "A", weekDay: 7, startMinute: 630, minutes: 60, room: "E-307" };
+  const laRow = (present: number, absent = 0): CmsAttendanceRow => ({
+    courseCode: "GSC 121", courseTitle: "Linear Algebra", offeredCourseTitle: "Linear Algebra", creditHours: 3, classSection: "A",
+    presentHours: present, absentHours: absent, totalHours: present + absent, percentage: 100,
+  });
+  class FakeWaker {
+    woken: string[][] = [];
+    gone = new Set<string>();
+    async wake(tokens: string[]) {
+      this.woken.push([...tokens].sort());
+      return { sent: tokens.filter((t) => !this.gone.has(t)).length, gone: tokens.filter((t) => this.gone.has(t)), failed: 0 };
+    }
+  }
+  let waker: FakeWaker;
+  const watch = () => runCycle(deps, "watch");
+  const reads = () => ({ sara: world.count("getAttendance", SARA), ali: world.count("getAttendance", ALI), zain: world.count("getAttendance", ZAIN) });
+  const total = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
+
+  beforeEach(async () => {
+    waker = new FakeWaker();
+    deps.waker = waker;
+    for (const [who, email] of [[SARA, "sara@example.com"], [ALI, "ali@example.com"], [ZAIN, "zain@example.com"]] as const) {
+      const id = await addStudent(who, email);
+      world.student(who, { attendance: [laRow(9)], timetable: [LA_CLASS] });
+      await handle.db.insert(schema.widgetKeys).values({ keyHash: `hash-${who}`, userId: id, pushToken: `token-${who}` });
+    }
+    await cycle(); // 10:00: everyone's first check (silent baseline) and timetable
+  });
+
+  it("during and before class it does nothing; after it, one student is looked at for the whole class, and only their attendance page", async () => {
+    const before = reads();
+    const signIns = world.count("signIn");
+    advance(5 * MIN); // 10:05, class not started
+    expect((await watch()).stats.accounts).toBe(0);
+    advance(10 * MIN); // 10:15
+    expect((await watch()).stats.accounts).toBe(0);
+
+    advance(30 * MIN); // 10:45, class on for 15 minutes: teachers often mark during class
+    const r = await watch();
+    expect(r.stats.accounts).toBe(1);
+    expect(total(reads()) - total(before)).toBe(1);
+    expect(world.count("signIn") - signIns).toBe(1);
+    const lmsBefore = world.calls.filter((c) => c.includes("openLms")).length;
+    advance(5 * MIN);
+    await watch();
+    expect(world.calls.filter((c) => c.includes("openLms")).length).toBe(lmsBefore); // never the LMS
+    // A different student each time, so nobody's account is signed in to every 5 minutes.
+    const after = reads();
+    expect(Object.values(after).filter((n) => n > 1).length).toBe(2);
+    expect(mailer.take()).toEqual([]);
+  });
+
+  it("once the teacher marks the class, everyone in it is read in the same run, alerted, and their widgets woken", async () => {
+    advance(105 * MIN); // 11:45, class over 15 minutes ago, not marked yet
+    await watch();
+    for (const who of [SARA, ALI, ZAIN]) world.students[normaliseEnrollment(who)]!.attendance = [laRow(10)];
+
+    advance(5 * MIN); // 11:50
+    const before = reads();
+    const r = await watch();
+    const after = reads();
+    expect([after.sara - before.sara, after.ali - before.ali, after.zain - before.zain]).toEqual([1, 1, 1]);
+    expect(r.stats.events).toBe(3);
+    expect(recipients(mailer.take())).toEqual(["ali@example.com", "sara@example.com", "zain@example.com"]);
+    expect(waker.woken).toEqual([[`token-${normaliseEnrollment(ALI)}`, `token-${normaliseEnrollment(SARA)}`, `token-${normaliseEnrollment(ZAIN)}`].sort()]);
+    expect(r.stats.widgetsWoken).toBe(3);
+
+    // Marked: the class is no longer watched.
+    advance(5 * MIN);
+    expect((await watch()).stats.accounts).toBe(0);
+  });
+
+  it("a mark found by the regular check reads that student's classmates at once too", async () => {
+    advance(105 * MIN); // 11:45: the regular check visits everyone 15 minutes after class anyway
+    world.students[normaliseEnrollment(SARA)]!.attendance = [laRow(10)];
+    world.students[normaliseEnrollment(ALI)]!.attendance = [laRow(9, 1)];
+    const before = reads();
+    await cycle();
+    const after = reads();
+    expect([after.sara - before.sara, after.ali - before.ali, after.zain - before.zain]).toEqual([1, 1, 1]); // each read once, no extra looks
+    expect(mailer.take().map((m) => m.to).sort()).toEqual(["ali@example.com", "sara@example.com"]);
+  });
+
+  it("stops looking 4 hours after class, and forgets phones that are gone", async () => {
+    advance(5 * HOUR + 31 * MIN); // 15:31
+    expect((await watch()).stats.accounts).toBe(0);
+
+    waker.gone.add(`token-${normaliseEnrollment(SARA)}`);
+    world.students[normaliseEnrollment(SARA)]!.attendance = [laRow(10)];
+    advance(2 * HOUR);
+    await cycle(); // her regular check finds the late mark
+    expect(waker.woken).toEqual([[`token-${normaliseEnrollment(SARA)}`]]);
+    const tokens = (await handle.db.select().from(schema.widgetKeys)).map((k) => k.pushToken).filter(Boolean);
+    expect(tokens).toHaveLength(2);
+  });
+
+  it("when the chosen student can't sign in, someone else in the class is looked at instead", async () => {
+    world.students[normaliseEnrollment(SARA)]!.password = "changed";
+    const saraId = (await account(SARA)).userId;
+    // Sara was looked at longest ago, so she is picked first.
+    await updateAccount(handle.db, saraId, { attendanceCheckedAt: new Date(clock.getTime() - HOUR) }, clock);
+    for (const who of [SARA, ALI, ZAIN]) world.students[normaliseEnrollment(who)]!.attendance = [laRow(10)];
+    advance(105 * MIN); // 11:45
+    const r = await watch();
+    expect(r.stats.problems.filter((p) => p.startsWith("LOGIN_FAILED"))).toHaveLength(1);
+    expect(recipients(mailer.take())).toEqual(["ali@example.com", "zain@example.com"]);
+    expect((await account(SARA)).loginFailures).toBe(1); // tried once, not again in the same run
+  });
+});

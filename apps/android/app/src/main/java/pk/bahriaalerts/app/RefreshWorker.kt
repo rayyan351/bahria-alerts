@@ -27,7 +27,11 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val key = Store.key(c)
             if (key != null) {
                 when (val r = withContext(Dispatchers.IO) { Api.fetchToday(key) }) {
-                    is FetchResult.Ok -> Store.saveCard(c, r.json, System.currentTimeMillis())
+                    is FetchResult.Ok -> {
+                        Store.saveCard(c, r.json, System.currentTimeMillis())
+                        // Make sure the server can wake this widget the instant a mark is found.
+                        withContext(Dispatchers.IO) { Push.ensureRegistered(c) }
+                    }
                     FetchResult.NotConnected -> Store.disconnect(c, revoked = true)
                     is FetchResult.Failed -> Store.setError(c, r.message)
                 }
