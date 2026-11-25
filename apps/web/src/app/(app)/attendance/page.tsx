@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccountNotices } from "../../../components/AccountNotices";
 import { Chowkidar } from "../../../components/Chowkidar";
+import { Glyph } from "../../../components/Glyph";
+import ui from "../../../components/ui.module.css";
 import { nextRound } from "../../../lib/rounds";
 import { ago, whenLabel } from "../../../lib/time";
 import { getAccountStatus } from "../../../server/account";
@@ -11,7 +13,7 @@ import { getDeps } from "../../../server/deps";
 import { pageSession } from "../../../server/page-session";
 import styles from "./attendance.module.css";
 
-export const metadata: Metadata = { title: "Your attendance" };
+export const metadata: Metadata = { title: "Attendance" };
 export const dynamic = "force-dynamic";
 
 export default async function AttendancePage() {
@@ -24,47 +26,44 @@ export default async function AttendancePage() {
 
   return (
     <>
-      <div className={styles.head}>
-        <h1 className={styles.title}>Your attendance</h1>
-        <p className={styles.status}>
-          {attendance.checkedAt ? (
-            <>
-              From your CMS, checked <strong>{ago(new Date(attendance.checkedAt), now)}</strong>.
-            </>
-          ) : (
-            <>
-              Your first check runs <strong>{whenLabel(nextRound(now), now)}</strong>. Your attendance shows up after it.
-            </>
-          )}{" "}
-          You can miss up to {allowedShare}% of each course&apos;s classes over the {attendance.semesterWeeks}-week semester.
+      <header className={ui.pageHead}>
+        <h1 className={ui.pageTitle}>Attendance</h1>
+        <p className={ui.pageSub}>
+          {attendance.checkedAt ? `Checked ${ago(new Date(attendance.checkedAt), now)}.` : `Your first check runs ${whenLabel(nextRound(now), now)}.`} You can miss{" "}
+          {allowedShare}% of each course over the semester.
         </p>
-      </div>
+      </header>
 
       <AccountNotices status={status} what="Attendance updates are" />
 
       {attendance.courses.length > 0 ? (
         <>
           <Verdict attendance={attendance} />
-          <ol className={styles.courses}>
-            {attendance.courses.map((c, i) => (
-              <CourseRow key={c.code} course={c} index={i} />
-            ))}
-          </ol>
-          <p className={styles.footnote}>
-            How often each course meets comes from your CMS timetable, so a 3-hour-a-week course allows 12 hours (3 × {attendance.semesterWeeks} weeks × {allowedShare}%).
-            Hours come from the CMS; if something looks wrong, check the CMS or ask your teacher.
+          <section className={ui.section} aria-labelledby="courses">
+            <h2 id="courses" className={ui.sectionTitle}>
+              Hours you can still miss
+            </h2>
+            <ol className={`${ui.card} ${ui.list}`}>
+              {attendance.courses.map((c) => (
+                <CourseRow key={c.code} course={c} />
+              ))}
+            </ol>
+          </section>
+          <p className={ui.footnote}>
+            A course that meets 3 hours a week allows 12 hours of absence (3 × {attendance.semesterWeeks} weeks × {allowedShare}%). Class times come from your CMS
+            timetable and hours from the CMS; if something looks wrong, check there or ask your teacher.
           </p>
         </>
       ) : (
-        <div className={styles.empty}>
-          <div className={styles.emptyGuard} aria-hidden="true">
+        <div className={`${ui.card} ${ui.empty}`}>
+          <div className={ui.emptyArt} aria-hidden="true">
             <Chowkidar />
           </div>
-          <p className={styles.emptyTitle}>No attendance yet.</p>
-          <p className={styles.emptyText}>
+          <p className={ui.emptyTitle}>No attendance yet</p>
+          <p className={ui.emptyText}>
             {attendance.checkedAt
               ? "Your CMS doesn't show any attendance this semester yet. It appears here once teachers mark it."
-              : "The watchman reads your attendance from the CMS on his next round. Come back after it."}
+              : "Your attendance is read from the CMS on your first check. Come back after it."}
           </p>
         </div>
       )}
@@ -72,25 +71,46 @@ export default async function AttendancePage() {
   );
 }
 
-/** One line in the teacher's pen: is everything fine, or where to look. */
+/** One line at the top: is everything fine, or where to look. */
 function Verdict({ attendance }: { attendance: Attendance }) {
-  const { over, edge } = attendance.counts;
-  const courses = (n: number) => (n === 1 ? "One course is" : `${n} courses are`);
+  const { over, edge, safe } = attendance.counts;
+  const names = (state: CourseAttendance["state"]) => attendance.courses.filter((c) => c.state === state).map((c) => c.title);
+  const list = (t: string[]) => (t.length <= 2 ? t.join(" and ") : `${t.slice(0, -1).join(", ")} and ${t[t.length - 1]}`);
+  const courses = (n: number) => (n === 1 ? "1 course" : `${n} courses`);
+
+  let title: string;
   let text: string;
   let tone: string;
+  let glyph: "urgent" | "reminder" | "present";
   if (over > 0) {
-    text = `${courses(over)} past the limit for absences.`;
-    tone = styles.verdictBad!;
+    title = `${courses(over)} past the absence limit`;
+    text = `${list(names("over"))}. Please check with your teacher.`;
+    tone = ui.wellBad!;
+    glyph = "urgent";
   } else if (edge > 0) {
-    text = `${courses(edge)} close to the limit. Try not to miss ${edge === 1 ? "it" : "them"}.`;
-    tone = styles.verdictEdge!;
-  } else if (attendance.counts.safe > 0) {
-    text = "You're fine in every course. Well done.";
-    tone = styles.verdictGood!;
+    title = `${courses(edge)} close to the limit`;
+    text = `Try not to miss ${list(names("edge"))}.`;
+    tone = ui.wellWarn!;
+    glyph = "reminder";
+  } else if (safe > 0) {
+    title = "You're fine in every course";
+    text = "Keep it up.";
+    tone = ui.wellGood!;
+    glyph = "present";
   } else {
     return null;
   }
-  return <p className={`hand ${styles.verdict} ${tone}`}>{text}</p>;
+  return (
+    <div className={`${ui.card} ${styles.verdict}`}>
+      <span className={`${ui.well} ${tone}`}>
+        <Glyph name={glyph} size={22} />
+      </span>
+      <div>
+        <p className={styles.verdictTitle}>{title}</p>
+        <p className={ui.rowSub}>{text}</p>
+      </div>
+    </div>
+  );
 }
 
 const classesText = (n: number | null) => (n === null ? "" : ` (${n} ${n === 1 ? "class" : "classes"})`);
@@ -111,58 +131,54 @@ function advice(c: CourseAttendance): string {
   }
 }
 
-function CourseRow({ course: c, index }: { course: CourseAttendance; index: number }) {
+const fmt = (h: number) => (Number.isInteger(h) ? String(h) : h.toFixed(1));
+
+function CourseRow({ course: c }: { course: CourseAttendance }) {
   const known = c.allowedAbsentHours !== null && c.allowedAbsentHours > 0;
   const used = known ? Math.min(1, c.absentHours / c.allowedAbsentHours!) : 0;
-  const label = known
-    ? `Missed ${formatHours(c.absentHours)} of ${formatHours(c.allowedAbsentHours!)} allowed.`
-    : `Missed ${formatHours(c.absentHours)}. Allowance unknown.`;
-
   return (
-    <li
-      className={`${styles.course} ${styles[c.state]}`}
-      style={{ ["--i" as string]: Math.min(index, 8), ["--used" as string]: used.toFixed(4), ["--ticks" as string]: known ? Math.min(c.allowedAbsentHours!, 40) : 10 }}
-    >
-      <div className={styles.top}>
-        <div className={styles.names}>
-          <h2 className={styles.courseTitle}>{c.title}</h2>
-          <p className={styles.code}>{c.code}</p>
+    <li>
+      <details className={styles.course}>
+        <summary className={`${ui.row} ${styles.summary}`}>
+          <span className={ui.rowMain}>
+            <span className={`${ui.rowTitle} ${ui.clamp2}`}>{c.title}</span>
+            {known ? (
+              <span className={`${styles.meter} ${styles[c.state]}`} role="img" aria-label={`Missed ${formatHours(c.absentHours)} of ${formatHours(c.allowedAbsentHours!)} allowed`}>
+                <span style={{ transform: `scaleX(${used.toFixed(4)})` }} />
+              </span>
+            ) : (
+              <span className={ui.rowSub}>Allowance not known yet</span>
+            )}
+          </span>
+          <span className={`${styles.big} ${styles[c.state]}`}>
+            {c.state === "over" ? (
+              <>
+                <span className={styles.num}>+{fmt(c.overByHours ?? 0)} h</span>
+                <span className={styles.unit}>over</span>
+              </>
+            ) : known ? (
+              <>
+                <span className={styles.num}>{fmt(c.leftHours ?? 0)} h</span>
+                <span className={styles.unit}>left</span>
+              </>
+            ) : (
+              <>
+                <span className={styles.num}>{c.percentSoFar ?? "–"}%</span>
+                <span className={styles.unit}>so far</span>
+              </>
+            )}
+          </span>
+        </summary>
+        <div className={styles.more}>
+          <p className={styles.advice}>{advice(c)}</p>
+          <p>
+            {known && c.state !== "over" ? `Missed ${formatHours(c.absentHours)} of ${formatHours(c.allowedAbsentHours!)}. ` : ""}
+            {c.percentSoFar !== null ? `Attended ${c.percentSoFar}% so far. ` : "No classes counted yet. "}
+            {c.weeklyHours ? `Meets ${formatHours(c.weeklyHours)} a week${c.scheduleSource === "credits" ? " (estimated from credit hours)" : ""}. ` : ""}
+            Course code {c.code}.
+          </p>
         </div>
-        <p className={styles.big}>
-          {c.state === "over" ? (
-            <>
-              <span className={styles.bigNum}>+{fmt(c.overByHours ?? 0)}</span>
-              <span className={styles.bigUnit}>h over</span>
-            </>
-          ) : known ? (
-            <>
-              <span className={styles.bigNum}>{fmt(c.leftHours ?? 0)}</span>
-              <span className={styles.bigUnit}>h left</span>
-            </>
-          ) : (
-            <>
-              <span className={styles.bigNum}>{c.percentSoFar ?? "–"}</span>
-              <span className={styles.bigUnit}>{c.percentSoFar === null ? "" : "% so far"}</span>
-            </>
-          )}
-        </p>
-      </div>
-
-      {known && (
-        <div className={styles.scale} role="img" aria-label={label}>
-          <span className={styles.fill} />
-          <span className={`hand ${styles.limitLabel}`}>{fmt(c.allowedAbsentHours!)} h allowed</span>
-        </div>
-      )}
-
-      <p className={styles.advice}>{advice(c)}</p>
-      <p className={styles.hours}>
-        {known && c.state !== "over" ? `Missed ${formatHours(c.absentHours)} of ${formatHours(c.allowedAbsentHours!)}. ` : ""}
-        {c.percentSoFar !== null ? `Attended ${c.percentSoFar}% so far. ` : "No classes counted yet. "}
-        {c.weeklyHours ? `Meets ${formatHours(c.weeklyHours)} a week${c.scheduleSource === "credits" ? " (estimated from credit hours)" : ""}.` : ""}
-      </p>
+      </details>
     </li>
   );
 }
-
-const fmt = (h: number) => (Number.isInteger(h) ? String(h) : h.toFixed(1));

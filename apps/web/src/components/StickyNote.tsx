@@ -4,21 +4,22 @@ import styles from "./StickyNote.module.css";
 
 export type NoteContent = Pick<AlertLine, "glyph" | "tone" | "label" | "course" | "headline" | "detail">;
 
-/** An alert, the way it lands on your phone: a sticky note slapped onto the copy. */
-export function StickyNote({ note, tilt = -3, className, live = false }: { note: NoteContent; tilt?: number; className?: string | undefined; live?: boolean }) {
+/** An alert the way it lands on a phone: a notification card, worded by the real notification code. */
+export function StickyNote({ note, className, live = false }: { note: NoteContent; tilt?: number; className?: string | undefined; live?: boolean }) {
   return (
-    <div
-      className={[styles.note, styles[note.tone], className].filter(Boolean).join(" ")}
-      style={{ ["--tilt" as string]: `${tilt}deg` }}
-      role={live ? "status" : undefined}
-    >
-      <span className={styles.tape} aria-hidden="true" />
-      <div className={styles.top}>
-        <Glyph name={note.glyph} size={20} className={styles.glyph} />
-        <span className={styles.label}>{note.label}</span>
+    <div className={[styles.note, styles[note.tone], className].filter(Boolean).join(" ")} role={live ? "status" : undefined}>
+      <div className={styles.app}>
+        <span className={styles.appIcon} aria-hidden="true">
+          <Glyph name={note.glyph} size={14} />
+        </span>
+        <span className={styles.appName}>Bahria Alerts</span>
+        <span className={styles.when}>now</span>
       </div>
-      {note.course && <p className={styles.course}>{note.course}</p>}
-      <p className={styles.headline}>{note.headline}</p>
+      <p className={styles.label}>{note.label}</p>
+      <p className={styles.headline}>
+        {note.course ? `${note.course}: ` : ""}
+        {note.headline}
+      </p>
       {note.detail && <p className={styles.detail}>{note.detail}</p>}
     </div>
   );

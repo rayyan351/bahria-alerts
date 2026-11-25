@@ -38,12 +38,63 @@ export interface PushNotice {
   urgency: "normal" | "high";
 }
 
+/**
+ * Several new things of one kind in one course read as one line ("8 new lecture notes"), so a
+ * busy check doesn't become "New lecture notes (+7 more)" with the rest hidden.
+ */
+const GROUPED: Record<string, (n: number) => string> = {
+  "item_created:lecture": (n) => `${n} new lecture notes`,
+  "item_created:assignment": (n) => `${n} new assignments`,
+  "item_created:quiz": (n) => `${n} quizzes posted`,
+  files_added: (n) => `New lecture files in ${n} weeks`,
+  solution_released: (n) => `${n} solutions released`,
+};
+
+interface PushLine {
+  line: Line;
+  /** The events behind it (more than one when grouped). */
+  count: number;
+}
+
+function pushLines(events: RenderableEvent[], opts: RenderOptions): PushLine[] {
+  const out: PushLine[] = [];
+  const groups = new Map<string, { at: number; titles: string[]; events: RenderableEvent[] }>();
+  for (const e of byPriority(events)) {
+    const line = describe(e, opts);
+    const kind = e.kind === "item_created" ? `item_created:${String(e.payload.itemType)}` : e.kind;
+    if (!GROUPED[kind]) {
+      out.push({ line, count: 1 });
+      continue;
+    }
+    const key = `${kind}|${line.course ?? ""}`;
+    const g = groups.get(key);
+    const title = typeof e.payload.title === "string" ? e.payload.title : line.headline;
+    if (g) {
+      g.titles.push(title);
+      g.events.push(e);
+      continue;
+    }
+    groups.set(key, { at: out.length, titles: [title], events: [e] });
+    out.push({ line, count: 1 });
+  }
+  for (const [key, g] of groups) {
+    if (g.events.length < 2) continue;
+    const kind = key.slice(0, key.indexOf("|"));
+    const first = out[g.at]!.line;
+    out[g.at] = {
+      line: { ...first, label: GROUPED[kind]!(g.events.length), headline: g.titles.join(", "), detail: null },
+      count: g.events.length,
+    };
+  }
+  return out;
+}
+
 /** One short notification for everything a person gets in one check. Plain text: no HTML in notifications. */
 export function renderPush(events: RenderableEvent[], opts: RenderOptions): PushNotice {
   const sorted = byPriority(events);
-  const lines = sorted.map((e) => describe(e, opts));
+  const lines = pushLines(events, opts);
   const top = sorted[0]!;
-  const first = lines[0]!;
+  const first = lines[0]!.line;
   const where = (l: Line) => (l.course ? `${l.course}: ` : "");
 
   let title: string;
@@ -52,9 +103,12 @@ export function renderPush(events: RenderableEvent[], opts: RenderOptions): Push
     title = `${first.icon} ${first.label}`;
     body = `${where(first)}${first.headline}${first.detail ? `\n${first.detail}` : ""}`;
   } else {
-    title = `${first.icon} ${first.label} (+${lines.length - 1} more)`;
-    const shown = lines.slice(0, 4).map((l) => `${l.icon} ${where(l)}${l.headline}`);
-    body = [...shown, ...(lines.length > 4 ? [`…and ${lines.length - 4} more`] : [])].join("\n");
+    const others = lines.slice(1).reduce((n, l) => n + l.count, 0);
+    title = `${first.icon} ${first.label} (+${others} more)`;
+    // A grouped line says what it is ("5 new assignments in COAL Lab: ..."); a single one, where and what.
+    const shown = lines.slice(0, 4).map(({ line: l, count }) => (count > 1 ? `${l.icon} ${l.label}${l.course ? ` in ${l.course}` : ""}: ${l.headline}` : `${l.icon} ${where(l)}${l.headline}`));
+    const hidden = lines.slice(4).reduce((n, l) => n + l.count, 0);
+    body = [...shown, ...(hidden > 0 ? [`…and ${hidden} more`] : [])].join("\n");
   }
 
   const urgent = events.some((e) => e.kind === "reminder_3h");

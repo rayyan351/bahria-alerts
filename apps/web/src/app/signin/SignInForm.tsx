@@ -165,7 +165,7 @@ export function SignInForm() {
       </div>
 
       <div className={styles.side} aria-hidden="true">
-        <p key={mood} className={`hand ${styles.says}`}>
+        <p key={mood} className={styles.says}>
           {SAYS[mood]}
         </p>
         <div className={`${styles.guard} ${mood === "checking" ? styles.checking : ""} ${mood === "in" ? styles.happy : ""}`}>

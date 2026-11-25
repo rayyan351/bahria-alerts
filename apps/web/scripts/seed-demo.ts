@@ -18,6 +18,7 @@ if (!url) throw new Error("DATABASE_URL is not set in apps/web/.env.local");
 const { db, close } = connect(url);
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
 const now = new Date();
 const ago = (ms: number) => new Date(now.getTime() - ms);
 const ahead = (ms: number) => new Date(now.getTime() + ms).toISOString();
@@ -47,17 +48,23 @@ try {
   await db.insert(schema.enrollments).values(courses.map((c) => ({ userId, courseId: c.id, muted: c.title === "Islamic Studies" })));
 
   // Items the class alerts point at, so the alerts get their LMS buttons; Lab 9 is already submitted.
-  const item = async (course: string, type: string, title: string, deadline: string | null) =>
-    (await db.insert(schema.items).values({ courseId: id(course), type, key: title, title, data: {}, deadlineAt: deadline ? new Date(deadline) : null }).returning())[0]!.id;
+  const item = async (course: string, type: string, title: string, deadline: string | null, data: Record<string, unknown> = {}, firstSeen: Date = ago(10 * DAY)) =>
+    (await db.insert(schema.items).values({ courseId: id(course), type, key: title, title, data, deadlineAt: deadline ? new Date(deadline) : null, firstSeenAt: firstSeen }).returning())[0]!.id;
   const items: Record<string, string> = {
-    "Assignment 3: Linked Lists": await item("Data Structures & Algorithms", "assignment", "Assignment 3: Linked Lists", ahead(2 * HOUR + 35 * MIN)),
-    "Lab 10: Pipelining": await item("COAL Lab", "assignment", "Lab 10: Pipelining", ahead(74 * HOUR)),
-    "Assignment 2": await item("Probability & Statistics", "assignment", "Assignment 2", ahead(46 * HOUR)),
-    "Graphs and trees": await item("Discrete Structures", "lecture", "Graphs and trees", null),
-    "Quiz 2": await item("Discrete Structures", "quiz", "Quiz 2", null),
-    "Lab 9: Hazards": await item("COAL Lab", "assignment", "Lab 9: Hazards", ahead(20 * HOUR)),
-    "Quiz 3": await item("Linear Algebra", "quiz", "Quiz 3", null),
+    "Assignment 3: Linked Lists": await item("Data Structures & Algorithms", "assignment", "Assignment 3: Linked Lists", ahead(2 * HOUR + 35 * MIN), { number: "3", hasFile: true, hasSolution: false, extension: null }, ago(2 * DAY)),
+    "Lab 10: Pipelining": await item("COAL Lab", "assignment", "Lab 10: Pipelining", ahead(74 * HOUR), { number: "10", hasFile: true, hasSolution: false, extension: null }, ago(5 * HOUR)),
+    "Assignment 2": await item("Probability & Statistics", "assignment", "Assignment 2", ahead(46 * HOUR), { number: "2", extension: { label: "Extended only for missing", missingOnly: true } }),
+    "Graphs and trees": await item("Discrete Structures", "lecture", "Graphs and trees", null, { week: "9", fileNames: [], fileCount: 2, videoLinks: [] }, ago(DAY)),
+    "Quiz 2": await item("Discrete Structures", "quiz", "Quiz 2", null, { number: "2", hasQuizFile: true, hasSolution: true }),
+    "Lab 9: Hazards": await item("COAL Lab", "assignment", "Lab 9: Hazards", ahead(20 * HOUR), { number: "9", hasFile: true, hasSolution: false, extension: null }),
+    "Quiz 3": await item("Linear Algebra", "quiz", "Quiz 3", null, { number: "3", hasQuizFile: false, hasSolution: false }, ago(3 * HOUR)),
   };
+  // More of COAL Lab, so a course page has something in every tab.
+  await item("COAL Lab", "assignment", "Lab 8: Interrupts", ago(6 * DAY).toISOString(), { number: "8", hasFile: true, hasSolution: true, extension: null });
+  for (const [week, title, files] of [["8", "Interrupts and the stack", 2], ["9", "Pipelining", 3], ["10", "Hazards and forwarding", 1]] as const) {
+    await item("COAL Lab", "lecture", title, null, { week, fileNames: [], fileCount: files, videoLinks: week === "9" ? ["https://example.test/v"] : [] }, week === "10" ? ago(20 * HOUR) : ago(9 * DAY));
+  }
+  await item("COAL Lab", "quiz", "Quiz 1: Registers", null, { number: "1", hasQuizFile: true, hasSolution: true });
   await db.insert(schema.itemStatus).values({ userId, itemId: items["Lab 9: Hazards"]!, submitted: true, checkedAt: ago(12 * MIN) });
 
   const ev = (kind: string, createdAt: Date, payload: Record<string, unknown>, course?: string, personal = false) => ({

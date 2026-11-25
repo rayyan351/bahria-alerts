@@ -1,280 +1,73 @@
-.title {
-  font-size: clamp(2.2rem, 7vw, 3.4rem);
-  line-height: 1;
-  font-weight: 900;
-  font-variation-settings: "wdth" 118;
-  letter-spacing: -0.028em;
+/* Settings: grouped cards. */
+
+.value {
+  color: var(--text-2);
+  font-weight: 600;
+  text-align: right;
 }
 
-.section {
-  margin-top: calc(var(--line) * 1.75);
-  max-width: 40rem;
+.linkText {
+  color: var(--brand);
+  font-weight: 650;
 }
 
-.h2 {
-  font-size: 1.375rem;
-  line-height: 1.2;
-  font-weight: 900;
-  font-variation-settings: "wdth" 110;
-  letter-spacing: -0.015em;
-  padding-bottom: 8px;
-  border-bottom: 2px solid var(--ink);
-}
-
-.intro,
-.quiet {
-  margin-top: 12px;
-  color: var(--ink-soft);
-  line-height: 1.55;
-}
-
-.after {
-  margin-top: 16px;
-  color: var(--ink-soft);
-}
-
-.row {
-  margin-top: 16px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 22px;
-}
-
-/* ---------- Account facts ---------- */
-
-.facts {
-  margin: 0;
-}
-
-.facts > div {
+.leave {
   display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
-  padding: 10px 0;
-  border-bottom: 1.5px dashed var(--rule);
+  justify-items: start;
+  gap: 14px;
 }
 
-.facts dt {
-  font-size: 0.875rem;
-  color: var(--ink-soft);
+.leaveBtn {
+  min-width: 160px;
 }
 
-.facts dd {
-  margin: 0;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.facts dd:global(.hand) {
-  font-size: 1.375rem;
-  font-weight: 400;
-  line-height: 1.1;
-}
-
-.ok {
-  color: var(--leaf);
-}
-
-.bad {
-  color: var(--margin);
-}
-
-/* ---------- Courses with ballpoint tick boxes ---------- */
-
-.courses {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-}
-
-.courses li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  min-height: 56px;
-  border-bottom: 1.5px dashed var(--rule);
-}
-
-.courseName {
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.switch {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 4px;
+.rule {
+  justify-self: stretch;
+  margin: 4px 0;
   border: 0;
-  background: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.box {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 2.5px solid var(--ink);
-  border-radius: 6px 8px 5px 7px;
-  background: var(--white);
-  transition: transform 260ms var(--spring);
-}
-
-.switch:active .box {
-  transform: scale(0.88);
-}
-
-.tick {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: var(--leaf);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 24;
-  stroke-dashoffset: 24;
-  transition: stroke-dashoffset 320ms var(--out);
-}
-
-.switch[aria-checked="true"] .tick {
-  stroke-dashoffset: 0;
-}
-
-.switchText {
-  width: 3.6rem;
-  text-align: left;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--ink-soft);
-}
-
-.switch[aria-checked="true"] .switchText {
-  color: var(--leaf);
-}
-
-/* ---------- Devices ---------- */
-
-.devices {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-}
-
-.devices li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1.5px dashed var(--rule);
-}
-
-.deviceName {
-  font-weight: 700;
-}
-
-.deviceMeta {
-  margin-top: 2px;
-  font-size: 0.875rem;
-  color: var(--ink-soft);
-}
-
-/* ---------- Leaving ---------- */
-
-.danger {
-  margin-top: calc(var(--line) * 1.25);
-  padding-top: var(--line);
-  border-top: 1.5px dashed color-mix(in srgb, var(--margin) 45%, transparent);
+  border-top: 1px solid var(--hairline);
 }
 
 .deleteForm {
   display: grid;
-  gap: 18px;
-  padding: 18px;
-  border: 2px solid var(--margin);
+  gap: 16px;
+  justify-self: stretch;
+  padding: 16px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--margin) 5%, var(--white));
-  line-height: 1.55;
-  animation: open 360ms var(--spring) both;
+  background: var(--bad-soft);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  animation: open 280ms var(--out) both;
 }
 
 .phrase {
-  font-family: var(--font-hand);
-  font-size: 1.125rem;
-  color: var(--margin);
+  color: var(--bad);
 }
 
-@keyframes open {
-  from {
-    transform: scaleY(0.92);
-    opacity: 0;
-  }
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
-/* ---------- Widget setup: three numbered steps (they are a real sequence) ---------- */
+/* ---------- Home screen widget ---------- */
 
-.steps {
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-  display: grid;
-  gap: 18px;
-}
-
-.steps > li {
-  position: relative;
-  padding-left: 44px;
-  counter-increment: step;
-}
-
-.steps > li::before {
-  content: counter(step);
-  position: absolute;
-  left: 0;
-  top: -2px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  font-family: var(--font-hand);
-  font-size: 1.125rem;
-  font-weight: 700;
-}
-
-.stepFocus::before {
-  border-color: var(--margin) !important;
-  color: var(--margin);
-}
-
-.stepTitle {
-  font-weight: 800;
-}
-
-.stepText,
-.stepNote {
-  margin: 4px 0 10px;
+.intro,
+.quiet {
+  color: var(--text-2);
   font-size: 0.9375rem;
   line-height: 1.5;
-  color: var(--ink-soft);
 }
 
-.stepNote {
-  color: #b3261b;
-  font-weight: 700;
+.quiet {
+  margin-top: 10px;
 }
 
-/* ---------- Widget connected: a ticked line per phone ---------- */
+.after {
+  margin-top: 12px;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+}
 
 .widgets {
   list-style: none;
@@ -286,12 +79,12 @@
 
 .widgets > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border: 2px solid var(--leaf);
+  gap: 12px 14px;
+  padding: 12px 14px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--leaf) 7%, var(--white));
+  background: var(--good-soft);
 }
 
 .widgetTick {
@@ -301,35 +94,97 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--leaf);
-  color: var(--white);
-  font-size: 1.125rem;
-  font-weight: 900;
+  background: var(--good);
+  color: var(--surface);
+  font-weight: 800;
+}
+
+.widgetNew .widgetTick {
+  animation: tick 520ms var(--spring) both;
 }
 
 .widgetText {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 
-/* Just connected from the app: the tick is pressed on like a stamp. */
-.widgetNew .widgetTick {
-  animation: tick 520ms var(--spring) both;
+.deviceName {
+  font-weight: 650;
+}
+
+.deviceMeta {
+  color: var(--text-2);
+  font-size: 0.875rem;
 }
 
 .another {
   margin-top: 14px;
 }
 
-@keyframes tick {
+/* Three steps: a real sequence, so they are numbered. */
+.steps {
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 18px;
+  margin: 18px 0 0;
+  padding: 0;
+}
+
+.steps > li {
+  position: relative;
+  padding-left: 44px;
+  counter-increment: step;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  top: -2px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 750;
+  font-size: 0.9375rem;
+}
+
+.stepFocus::before {
+  background: var(--warn-soft) !important;
+  color: var(--warn) !important;
+}
+
+.stepTitle {
+  font-weight: 700;
+}
+
+.stepText,
+.stepNote {
+  margin: 4px 0 10px;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.stepNote {
+  color: var(--warn);
+  font-weight: 650;
+}
+
+@keyframes open {
   from {
     opacity: 0;
-    transform: rotate(-20deg) scale(1.8);
+    transform: translateY(-6px);
   }
 }
 
-@media (max-width: 380px) {
-  .widgets > li {
-    flex-wrap: wrap;
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: scale(1.6) rotate(-20deg);
   }
 }

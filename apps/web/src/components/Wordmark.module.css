@@ -2,32 +2,34 @@
   display: inline-flex;
   align-items: center;
   gap: 0.28em;
-  color: var(--ink);
+  min-height: 44px;
+  color: var(--text);
   text-decoration: none;
-  font-weight: 900;
-  font-size: 1.125rem;
-  font-variation-settings: "wdth" 125;
+  font-weight: 800;
+  font-size: 1.0625rem;
+  font-variation-settings: "wdth" 118;
   letter-spacing: -0.02em;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .word:last-of-type {
-  color: var(--margin);
+  color: var(--brand);
 }
 
 .whistle {
-  width: 1.5em;
+  width: 1.45em;
   height: auto;
   margin-left: 0.1em;
   fill: none;
-  stroke: var(--ink);
+  stroke: currentColor;
   stroke-width: 2.2;
   stroke-linecap: round;
   transition: transform 300ms var(--spring);
 }
 
 .whistle circle {
-  fill: var(--ink);
+  fill: currentColor;
   stroke: none;
 }
 

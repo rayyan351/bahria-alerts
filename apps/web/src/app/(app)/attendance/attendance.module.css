@@ -1,288 +1,122 @@
-/* Attendance: one row per course on the ruled copy, each with a school-ruler scale and the 75% line in red pen. */
-
-.head {
-  margin-bottom: calc(var(--line) * 0.75);
-}
-
-.title {
-  font-size: clamp(2.2rem, 7vw, 3.4rem);
-  line-height: 1;
-  font-weight: 900;
-  font-variation-settings: "wdth" 118;
-  letter-spacing: -0.028em;
-}
-
-.status {
-  margin-top: 10px;
-  max-width: 36rem;
-  color: var(--ink-soft);
-  line-height: 1.55;
-}
-
-.status strong {
-  color: var(--ink);
-}
-
-/* ---------- The verdict, in the teacher's pen ---------- */
+/* Attendance: a verdict, then each course as a name, a slim meter and the hours left. Tap for details. */
 
 .verdict {
-  max-width: 34rem;
-  margin: 4px 0 calc(var(--line) * 0.5);
-  font-size: clamp(1.4rem, 5vw, 1.75rem);
-  font-weight: 700;
-  line-height: 1.25;
-  animation: write 600ms var(--out) both;
-}
-
-.verdictGood {
-  color: var(--leaf);
-}
-
-.verdictEdge {
-  color: var(--ink);
-}
-
-.verdictEdge,
-.verdictBad {
-  background: linear-gradient(color-mix(in srgb, var(--highlight) 70%, transparent), color-mix(in srgb, var(--highlight) 70%, transparent)) no-repeat 0 88% / 100% 0.42em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.verdictBad {
-  color: var(--margin);
-}
-
-@keyframes write {
-  from {
-    opacity: 0;
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-/* ---------- Courses ---------- */
-
-.courses {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: 40rem;
-}
-
-.course {
-  --tone: var(--leaf);
-  --bar: var(--leaf);
-  position: relative;
-  padding: 18px 0 20px;
-  border-bottom: 1.5px dashed var(--rule);
-  animation: rise 480ms var(--out) both;
-  animation-delay: calc(var(--i) * 60ms);
-}
-
-.edge {
-  --tone: var(--ink);
-  --bar: var(--lantern);
-}
-
-.over {
-  --tone: var(--margin);
-  --bar: var(--margin);
-}
-
-.unknown {
-  --tone: var(--ink-soft);
-  --bar: var(--ink-faint);
-}
-
-/* A teacher's mark in the margin for a course past its limit. */
-.over::before {
-  content: "!";
-  position: absolute;
-  left: calc(2px - min(30px, var(--margin-x) - 6px));
-  top: 14px;
-  font-family: var(--font-hand);
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: var(--margin);
-  transform: rotate(8deg);
-}
-
-.top {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+}
+
+.verdictTitle {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.course > summary {
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 160ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.course > summary::-webkit-details-marker {
+  display: none;
+}
+
+.course > summary:hover {
+  background: var(--surface-2);
+}
+
+.course[open] > summary {
+  background: none;
+}
+
+.summary {
   gap: 16px;
 }
 
-.names {
-  min-width: 0;
+/* The meter: how much of the allowance is used. Colour says how close to the limit. */
+.meter {
+  display: block;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
 }
 
-.courseTitle {
-  font-size: 1.1875rem;
-  font-weight: 800;
-  font-variation-settings: "wdth" 96;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone, var(--good));
+  transform-origin: left;
+  animation: grow 700ms var(--out) both;
 }
 
-.code {
-  margin-top: 2px;
-  font-size: 0.8125rem;
-  color: var(--ink-soft);
-}
-
-/* The number that matters: hours they can still miss (or are over by). */
 .big {
   flex: none;
   display: grid;
   justify-items: end;
-  line-height: 0.9;
-  color: var(--tone);
+  min-width: 56px;
+  line-height: 1.1;
+  color: var(--tone, var(--text));
 }
 
-.bigNum {
-  font-size: clamp(2.25rem, 10vw, 2.875rem);
-  font-weight: 900;
-  font-variation-settings: "wdth" 75;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+.num {
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
 }
 
-.bigUnit {
-  margin-top: 4px;
-  font-size: 0.8125rem;
-  font-weight: 800;
-  letter-spacing: 0;
+.unit {
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
-/*
- * The allowance as a ruler: one tick per hour they may miss, filled in as hours are missed. The
- * right-hand end is the limit, drawn in red pen with its size written above.
- */
-.scale {
-  position: relative;
-  height: 18px;
-  margin: 30px 6px 0 0;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background:
-    repeating-linear-gradient(
-        to right,
-        transparent 0 calc(100% / var(--ticks) - 1.5px),
-        color-mix(in srgb, var(--ink) 20%, transparent) calc(100% / var(--ticks) - 1.5px) calc(100% / var(--ticks))
-      )
-      no-repeat,
-    var(--white);
+.safe {
+  --tone: var(--good);
 }
 
-.scale::after {
-  content: "";
-  position: absolute;
-  top: -9px;
-  bottom: -7px;
-  right: -5px;
-  width: 2.5px;
-  border-radius: 2px;
-  background: var(--margin);
-  transform: rotate(3deg);
+.edge {
+  --tone: var(--warn);
 }
 
-.fill {
-  position: absolute;
-  inset: 2px auto 2px 2px;
-  width: calc((100% - 4px) * var(--used));
-  min-width: 0;
-  border-radius: 999px;
-  background: var(--bar);
-  transform-origin: left center;
-  animation: fill 900ms var(--spring-soft) both;
-  animation-delay: calc(240ms + var(--i) * 90ms);
+.over {
+  --tone: var(--bad);
 }
 
-.over .fill {
-  background: repeating-linear-gradient(-45deg, var(--margin) 0 6px, #c4372b 6px 12px);
+.unknown {
+  --tone: var(--text-2);
 }
 
-.limitLabel {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: -6px;
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--margin);
-  white-space: nowrap;
-  transform: rotate(-2deg);
+.more {
+  display: grid;
+  gap: 6px;
+  padding: 0 16px 16px;
+  color: var(--text-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  animation: open 260ms var(--out);
 }
 
 .advice {
-  margin-top: 12px;
-  font-size: 1.0625rem;
-  font-weight: 700;
-  line-height: 1.45;
-  color: var(--ink);
-}
-
-.over .advice {
-  color: #b3261b;
-}
-
-.hours {
-  margin-top: 4px;
+  color: var(--text);
   font-size: 0.9375rem;
-  line-height: 1.5;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
+  font-weight: 550;
 }
 
-.footnote {
-  max-width: 34rem;
-  margin-top: var(--line);
-  font-size: 0.875rem;
-  line-height: 1.55;
-  color: var(--ink-soft);
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-@keyframes fill {
+@keyframes grow {
   from {
     transform: scaleX(0);
   }
 }
 
-/* ---------- Empty ---------- */
-
-.empty {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-  padding-top: 8px;
-}
-
-.emptyGuard {
-  width: 150px;
-}
-
-.emptyTitle {
-  margin-top: 8px;
-  font-family: var(--font-hand);
-  font-size: 1.75rem;
-  line-height: 1.2;
-}
-
-.emptyText {
-  max-width: 30rem;
-  color: var(--ink-soft);
-  line-height: 1.55;
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }

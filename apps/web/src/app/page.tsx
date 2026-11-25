@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { Glyph } from "../components/Glyph";
 import { Hero } from "../components/Hero";
 import { Wordmark } from "../components/Wordmark";
-import { isNight } from "../lib/rounds";
 import { pageSession } from "../server/page-session";
 import styles from "./page.module.css";
 
@@ -16,23 +15,95 @@ const HOUR = 3_600_000;
 function examples(now: Date): DescribableEvent[] {
   const at = (h: number) => new Date(now.getTime() + h * HOUR).toISOString();
   return [
-    { kind: "item_created", payload: { itemType: "assignment", title: "Lab 10: Pipelining", courseTitle: "COAL Lab", deadline: at(74) } },
-    { kind: "reminder_3h", payload: { title: "Assignment 3: Linked Lists", courseTitle: "Data Structures & Algorithms", deadline: at(2) } },
-    { kind: "deadline_changed", payload: { title: "Assignment 2", courseTitle: "Probability & Statistics", from: at(-2), to: at(46), extension: { missingOnly: true } } },
-    { kind: "attendance_marked", payload: { courseTitle: "Linear Algebra", presentDelta: 1.5, absentDelta: 0, presentHours: 27, totalHours: 30, percentage: 90 } },
-    { kind: "result_posted", payload: { courseTitle: "Programming Fundamentals", grade: "A-" } },
-    { kind: "solution_released", payload: { itemType: "quiz", title: "Quiz 2", courseTitle: "Discrete Structures", fileName: "Quiz2-Solution.pdf" } },
+    {
+      kind: "item_created",
+      payload: {
+        itemType: "assignment",
+        title: "Lab 10: Pipelining",
+        courseTitle: "COAL Lab",
+        deadline: at(74),
+      },
+    },
+    {
+      kind: "reminder_3h",
+      payload: {
+        title: "Assignment 3: Linked Lists",
+        courseTitle: "Data Structures & Algorithms",
+        deadline: at(2),
+      },
+    },
+    {
+      kind: "deadline_changed",
+      payload: {
+        title: "Assignment 2",
+        courseTitle: "Probability & Statistics",
+        from: at(-2),
+        to: at(46),
+        extension: { missingOnly: true },
+      },
+    },
+    {
+      kind: "attendance_marked",
+      payload: {
+        courseTitle: "Linear Algebra",
+        presentDelta: 1.5,
+        absentDelta: 0,
+        presentHours: 27,
+        totalHours: 30,
+        percentage: 90,
+      },
+    },
+    {
+      kind: "result_posted",
+      payload: { courseTitle: "Programming Fundamentals", grade: "A-" },
+    },
+    {
+      kind: "solution_released",
+      payload: {
+        itemType: "quiz",
+        title: "Quiz 2",
+        courseTitle: "Discrete Structures",
+        fileName: "Quiz2-Solution.pdf",
+      },
+    },
   ];
 }
 
-const CATCHES: { glyph: Parameters<typeof Glyph>[0]["name"]; what: string; how: string }[] = [
-  { glyph: "assignment", what: "New assignments", how: "with the deadline in plain words, like “Sat 17 Oct, midnight”." },
-  { glyph: "deadline", what: "Deadlines that move", how: "extended, pulled forward, or extended only for people who haven't submitted." },
-  { glyph: "reminder", what: "24-hour and 3-hour reminders", how: "and they skip you once your own LMS shows you've submitted." },
-  { glyph: "file", what: "Re-uploaded files and released solutions", how: "so you never work from last week's version." },
-  { glyph: "lecture", what: "New lecture notes", how: "the week and the file names, as they appear." },
-  { glyph: "present", what: "Your attendance", how: "every class marked, with a warning when you drop below 75%." },
-  { glyph: "result", what: "Your results", how: "the grade, the moment it's posted on the CMS." },
+const CATCHES: {
+  glyph: Parameters<typeof Glyph>[0]["name"];
+  what: string;
+  how: string;
+}[] = [
+  {
+    glyph: "assignment",
+    what: "New assignments",
+    how: "With the deadline in plain words, like “Sat 17 Oct, midnight”.",
+  },
+  {
+    glyph: "deadline",
+    what: "Deadlines that move",
+    how: "Extended, pulled forward, or extended only for people who haven't submitted.",
+  },
+  {
+    glyph: "reminder",
+    what: "24-hour and 3-hour reminders",
+    how: "They skip you once your own LMS shows you've submitted.",
+  },
+  {
+    glyph: "lecture",
+    what: "Lecture notes and quizzes",
+    how: "New weeks and new files as they appear, and solutions once they're out.",
+  },
+  {
+    glyph: "present",
+    what: "Your attendance",
+    how: "Each class, within minutes of the teacher marking it, with the hours you can still miss.",
+  },
+  {
+    glyph: "result",
+    what: "Your results",
+    how: "The grade, the moment it's posted on the CMS.",
+  },
 ];
 
 const QUESTIONS: { q: string; a: string }[] = [
@@ -62,99 +133,141 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
 ];
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ at?: string }> }) {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ at?: string }>;
+}) {
   if (await pageSession()) redirect("/today");
   // Development only: ?at=2026-11-16T10:00:00Z previews the page at another time of day.
-  const at = process.env.NODE_ENV === "development" ? (await searchParams).at : undefined;
-  const preview = at && !Number.isNaN(Date.parse(at)) ? new Date(at) : undefined;
+  const at =
+    process.env.NODE_ENV === "development"
+      ? (await searchParams).at
+      : undefined;
+  const preview =
+    at && !Number.isNaN(Date.parse(at)) ? new Date(at) : undefined;
   const now = preview ?? new Date();
-  const notes = examples(now).map((e) => describeEvent(e, { now, attendanceWarnBelow: 75 }));
+  const notes = examples(now).map((e) =>
+    describeEvent(e, { now, attendanceWarnBelow: 75 }),
+  );
 
   return (
     <>
-      <header className={`${styles.top} ${isNight(now) ? styles.night : ""}`}>
-        <Wordmark />
-        <Link href="/signin" className={styles.topLink}>
-          Sign in
-        </Link>
+      <header className={styles.top}>
+        <div className={styles.topInner}>
+          <Wordmark />
+          <Link href="/signin" className={styles.topLink}>
+            Sign in
+          </Link>
+        </div>
       </header>
 
       <main>
-        <Hero notes={notes} serverNow={now.getTime()} {...(preview ? { previewAt: preview.getTime() } : {})} />
+        <Hero
+          notes={notes}
+          serverNow={now.getTime()}
+          {...(preview ? { previewAt: preview.getTime() } : {})}
+        />
 
         <section className={styles.section} aria-labelledby="catches">
-          <div className={styles.head}>
-            <h2 id="catches" className={styles.h2}>
-              What he keeps an eye on
-            </h2>
-            <p className={`hand ${styles.aside}`}>The LMS sends none of these. Not one.</p>
-          </div>
+          <h2 id="catches" className={styles.h2}>
+            What it keeps an eye on
+          </h2>
+          <p className={styles.sub}>The LMS sends none of these. Not one.</p>
           <ul className={styles.catches}>
             {CATCHES.map((c) => (
-              <li key={c.what}>
-                <Glyph name={c.glyph} className={styles.catchGlyph} />
-                <p>
-                  <strong>{c.what}</strong> {c.how}
-                </p>
+              <li key={c.what} className={styles.catch}>
+                <span className={styles.catchIcon}>
+                  <Glyph name={c.glyph} size={22} />
+                </span>
+                <h3>{c.what}</h3>
+                <p>{c.how}</p>
               </li>
             ))}
           </ul>
         </section>
 
         <section className={styles.section} aria-labelledby="how">
-          <div className={styles.head}>
-            <h2 id="how" className={styles.h2}>
-              Two minutes to set up
-            </h2>
-          </div>
+          <h2 id="how" className={styles.h2}>
+            Two minutes to set up
+          </h2>
           <ol className={styles.steps}>
             <li>
-              <span className={`hand ${styles.num}`} aria-hidden="true">1</span>
-              <div>
-                <h3>Sign in with your CMS account</h3>
-                <p>Your enrollment number and the password you already use. We check it with the CMS once, then seal it.</p>
-              </div>
+              <h3>Sign in with your CMS account</h3>
+              <p>
+                Your enrollment number and the password you already use.
+                It&apos;s checked with the CMS once, then sealed.
+              </p>
             </li>
             <li>
-              <span className={`hand ${styles.num}`} aria-hidden="true">2</span>
-              <div>
-                <h3>Turn on alerts on your phone</h3>
-                <p>One tap on Android and computers. On iPhone, add the site to your Home Screen first; we show you how.</p>
-              </div>
+              <h3>Turn on alerts on your phone</h3>
+              <p>
+                One tap on Android and computers. On iPhone, add the site to
+                your Home Screen first; the app shows you how.
+              </p>
             </li>
             <li>
-              <span className={`hand ${styles.num}`} aria-hidden="true">3</span>
-              <div>
-                <h3>Stop refreshing the LMS</h3>
-                <p>Your courses are found automatically. Alerts arrive within 30 minutes of a change, and every 2 hours overnight.</p>
-              </div>
+              <h3>Stop refreshing the LMS</h3>
+              <p>
+                Your courses are found automatically. Alerts arrive within 30
+                minutes of a change, attendance within minutes.
+              </p>
             </li>
           </ol>
         </section>
 
-        <section className={`${styles.section} ${styles.sealed}`} aria-labelledby="sealed">
-          <div className={styles.seal} aria-hidden="true">
-            <span className="hand">sealed</span>
-          </div>
-          <div>
-            <h2 id="sealed" className={styles.h2}>
-              Your password, sealed
-            </h2>
-            <ul className={styles.facts}>
-              <li>Sealed with X25519 and AES-256-GCM, bound to your enrollment number.</li>
-              <li>The website holds only the key that seals. It can&apos;t read your password back.</li>
-              <li>The checker opens it for the moment it signs in, and only ever reads pages.</li>
-              <li>Two wrong answers from the CMS and it stops trying, so your account is never locked.</li>
-            </ul>
+        <section
+          className={styles.section}
+          aria-labelledby="sealed-title"
+          id="sealed"
+        >
+          <div className={styles.sealed}>
+            <span className={styles.lock} aria-hidden="true">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+                <path d="M12 14.5v2.5" />
+              </svg>
+            </span>
+            <div>
+              <h2 id="sealed-title" className={styles.h2}>
+                Your password, sealed
+              </h2>
+              <ul className={styles.facts}>
+                <li>
+                  Sealed with X25519 and AES-256-GCM, bound to your enrollment
+                  number.
+                </li>
+                <li>
+                  The website holds only the key that seals. It can&apos;t read
+                  your password back.
+                </li>
+                <li>
+                  The checker opens it for the moment it signs in, and only ever
+                  reads pages.
+                </li>
+                <li>
+                  Two wrong answers from the CMS and it stops trying, so your
+                  account is never locked.
+                </li>
+              </ul>
+            </div>
           </div>
         </section>
 
         <section className={styles.section} aria-labelledby="faq">
-          <div className={styles.head}>
-            <h2 id="faq" className={styles.h2}>
-              Questions
-            </h2>
-          </div>
+          <h2 id="faq" className={styles.h2}>
+            Questions
+          </h2>
           <div className={styles.faq}>
             {QUESTIONS.map((x) => (
               <details key={x.q}>
@@ -166,7 +279,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
         </section>
 
         <section className={styles.final}>
-          <p className={styles.finalLine}>Close the LMS tab. He&apos;s got it.</p>
+          <p className={styles.finalLine}>
+            Close the LMS tab. We&apos;ve got it.
+          </p>
           <Link href="/signin" className={styles.finalCta}>
             Sign in with your CMS account
           </Link>
@@ -174,7 +289,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
       </main>
 
       <footer className={styles.footer}>
-        <p>Bahria Alerts is a student project. It isn&apos;t run by or affiliated with Bahria University.</p>
+        <p>
+          Bahria Alerts is a student project. It isn&apos;t run by or affiliated
+          with Bahria University.
+        </p>
       </footer>
     </>
   );

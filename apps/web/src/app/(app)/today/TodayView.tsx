@@ -1,10 +1,10 @@
 "use client";
 
 import { formatHours } from "@bahria-alerts/core";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Chowkidar } from "../../../components/Chowkidar";
+import ui from "../../../components/ui.module.css";
 import { ago, clockLabel } from "../../../lib/time";
 import type { Today, TodayClass } from "../../../server/today";
 import styles from "./today.module.css";
@@ -61,137 +61,184 @@ export function TodayView({ data }: { data: Today }) {
 
   const at = new Date(now);
   const nextCheck = data.nextCheckAt && Date.parse(data.nextCheckAt) > now ? new Date(data.nextCheckAt) : null;
-  const remaining = data.today.filter((c) => phaseOf(c, now) !== "done");
   const current = data.today.find((c) => phaseOf(c, now) === "now");
   const upcoming = data.today.find((c) => phaseOf(c, now) === "later");
-
-  let summary: string;
-  if (!data.hasTimetable) summary = "";
-  else if (data.today.length === 0) summary = "No classes today.";
-  else if (current) summary = `${current.courseTitle} is on now.`;
-  else if (upcoming) summary = `Next: ${upcoming.courseTitle} at ${clockLabel(new Date(upcoming.start))}.`;
-  else summary = "Classes are over for today.";
+  const dayOver = data.today.length > 0 && !current && !upcoming;
 
   return (
     <>
-      <div className={styles.head}>
-        <h1 className={styles.title}>Today</h1>
-        <p className={`hand ${styles.date}`}>{dateLabel(at)}</p>
-        <p className={styles.status}>
-          {data.checkedAt ? (
-            <>
-              Attendance checked <strong>{ago(new Date(data.checkedAt), at)}</strong>.
-            </>
-          ) : (
-            "Your attendance hasn't been checked yet."
-          )}
-          {nextCheck && <> Next check at {clockLabel(nextCheck)}.</>}
+      <header className={ui.pageHead}>
+        <h1 className={ui.pageTitle}>Today</h1>
+        <p className={ui.pageSub} suppressHydrationWarning>
+          {dateLabel(at)}
         </p>
-      </div>
+      </header>
 
       {!data.hasTimetable ? (
-        <div className={styles.empty}>
-          <div className={styles.emptyGuard} aria-hidden="true">
+        <div className={`${ui.card} ${ui.empty}`}>
+          <div className={ui.emptyArt} aria-hidden="true">
             <Chowkidar />
           </div>
-          <p className={styles.emptyTitle}>Your timetable is on its way.</p>
-          <p className={styles.emptyText}>
-            The watchman reads your class times from the CMS on your next check{nextCheck ? `, at ${clockLabel(nextCheck)}` : ""}. Your day shows up here after it.
+          <p className={ui.emptyTitle}>Your timetable is on its way</p>
+          <p className={ui.emptyText}>
+            Your class times are read from the CMS on your next check{nextCheck ? `, at ${clockLabel(nextCheck)}` : ""}. Your day shows up here after it.
           </p>
         </div>
       ) : (
         <>
-          <p className={`hand ${styles.summary}`}>{summary}</p>
+          {current ? <NowCard c={current} now={now} /> : upcoming ? <NextCard c={upcoming} now={now} /> : null}
 
-          {data.today.length > 0 && (
-            <ol className={styles.day} aria-label="Today's classes">
-              {data.today.map((c, i) => (
-                <ClassRow key={c.start} c={c} phase={phaseOf(c, now)} now={now} nextCheck={nextCheck} index={i} />
-              ))}
-            </ol>
+          {data.today.length > 0 ? (
+            <section className={ui.section} aria-labelledby="classes">
+              <h2 id="classes" className={ui.sectionTitle}>
+                {dayOver ? "Today's classes are over" : "Classes"}
+              </h2>
+              <ol className={`${ui.card} ${ui.list}`}>
+                {data.today.map((c) => (
+                  <ClassRow key={c.start} c={c} phase={phaseOf(c, now)} now={now} />
+                ))}
+              </ol>
+            </section>
+          ) : (
+            <div className={`${ui.card} ${styles.free}`}>
+              <span className={`${ui.well} ${ui.wellGood}`} aria-hidden="true">
+                <SunIcon />
+              </span>
+              <div>
+                <p className={ui.rowTitle}>No classes today</p>
+                <p className={ui.rowSub}>Enjoy the day off.</p>
+              </div>
+            </div>
           )}
 
-          {data.next && remaining.length === 0 && (
-            <section className={styles.next} aria-labelledby="next-day">
-              <h2 id="next-day" className={`hand ${styles.nextTitle}`}>
+          {data.next && (dayOver || data.today.length === 0) && (
+            <section className={ui.section} aria-labelledby="next-day">
+              <h2 id="next-day" className={ui.sectionTitle}>
                 {data.next.daysAhead === 1 ? "Tomorrow" : weekday(new Date(data.next.date))}
               </h2>
-              <ol className={styles.nextList}>
+              <ol className={`${ui.card} ${ui.list}`}>
                 {data.next.classes.map((c) => (
-                  <li key={c.start} className={styles.nextItem}>
-                    <span className={styles.nextTime}>{clockLabel(new Date(c.start))}</span>
-                    <span className={styles.nextCourse}>{c.courseTitle}</span>
-                    {c.room && <span className={styles.nextRoom}>{c.room}</span>}
+                  <li key={c.start}>
+                    <div className={ui.row}>
+                      <Time start={new Date(c.start)} end={new Date(c.end)} />
+                      <div className={ui.rowMain}>
+                        <p className={`${ui.rowTitle} ${ui.clamp2}`}>{c.courseTitle}</p>
+                        {c.room && <p className={ui.rowSub}>Room {c.room}</p>}
+                      </div>
+                    </div>
                   </li>
                 ))}
               </ol>
             </section>
           )}
+
+          <p className={ui.footnote} suppressHydrationWarning>
+            {data.checkedAt ? `Attendance checked ${ago(new Date(data.checkedAt), at)}.` : "Your attendance hasn't been checked yet."}
+            {nextCheck && ` Next check at ${clockLabel(nextCheck)}.`}
+          </p>
         </>
       )}
     </>
   );
 }
 
-function ClassRow({ c, phase, now, nextCheck, index }: { c: TodayClass; phase: Phase; now: number; nextCheck: Date | null; index: number }) {
-  const start = new Date(c.start);
-  const end = new Date(c.end);
-  const progress = phase === "now" ? Math.min(1, (now - start.getTime()) / (end.getTime() - start.getTime())) : 0;
-  const marked = c.mark && c.mark.state !== "unmarked";
-
+function Time({ start, end }: { start: Date; end: Date }) {
   return (
-    <li className={`${styles.cls} ${styles[phase]}`} style={{ ["--i" as string]: Math.min(index, 8), ["--progress" as string]: progress.toFixed(3) }}>
-      <div className={styles.time}>
-        <span className={styles.start}>{clockLabel(start)}</span>
-        <span className={styles.end}>to {clockLabel(end)}</span>
-      </div>
-      <span className={styles.node} aria-hidden="true" />
-      <div className={styles.body}>
-        <p className={styles.course}>{c.courseTitle}</p>
-        {c.room && <p className={styles.room}>Room {c.room}</p>}
+    <div className={styles.time}>
+      <span className={styles.start}>{clockLabel(start)}</span>
+      <span className={styles.end}>{clockLabel(end)}</span>
+    </div>
+  );
+}
 
-        {phase === "later" && <p className={styles.phase}>Starts {until(start.getTime() - now)}</p>}
-        {phase === "now" && (
-          <div className={styles.onNow}>
-            <p className={styles.phase}>On now, until {clockLabel(end)}</p>
-            <span className={styles.progress} role="img" aria-label={`${Math.round(progress * 100)}% of the class done`}>
-              <span />
-            </span>
-          </div>
-        )}
+/** The class on now: what, where, and how much is left. */
+function NowCard({ c, now }: { c: TodayClass; now: number }) {
+  const start = Date.parse(c.start);
+  const end = Date.parse(c.end);
+  const progress = Math.min(1, Math.max(0, (now - start) / (end - start)));
+  return (
+    <section className={styles.now} aria-label="On now">
+      <p className={styles.nowLabel}>
+        <span className={styles.pulse} aria-hidden="true" />
+        On now
+      </p>
+      <p className={styles.nowCourse}>{c.courseTitle}</p>
+      <p className={styles.nowMeta} suppressHydrationWarning>
+        {c.room ? `Room ${c.room}. ` : ""}Ends at {clockLabel(new Date(end))}, {until(end - now).replace("in ", "")} left.
+      </p>
+      <span className={styles.bar} role="img" aria-label={`${Math.round(progress * 100)}% of the class done`}>
+        <span style={{ transform: `scaleX(${progress.toFixed(3)})` }} />
+      </span>
+    </section>
+  );
+}
 
-        {(phase === "done" || marked) && c.mark && <MarkStamp mark={c.mark} nextCheck={nextCheck} />}
+function NextCard({ c, now }: { c: TodayClass; now: number }) {
+  return (
+    <section className={`${styles.now} ${styles.next}`} aria-label="Next class">
+      <p className={styles.nowLabel} suppressHydrationWarning>
+        Next class {until(Date.parse(c.start) - now)}
+      </p>
+      <p className={styles.nowCourse}>{c.courseTitle}</p>
+      <p className={styles.nowMeta}>
+        {clockLabel(new Date(c.start))} to {clockLabel(new Date(c.end))}
+        {c.room ? `, room ${c.room}` : ""}
+      </p>
+    </section>
+  );
+}
 
-        {c.allowance && c.allowance.state !== "unknown" && (
-          <Link href="/attendance" className={`${styles.allow} ${styles[`allow_${c.allowance.state}`]}`}>
-            {c.allowance.state === "over"
-              ? `${formatHours(c.allowance.overByHours ?? 0)} over the limit`
-              : `${formatHours(c.allowance.leftHours ?? 0)} left to miss`}
-          </Link>
-        )}
+function ClassRow({ c, phase, now }: { c: TodayClass; phase: Phase; now: number }) {
+  const a = c.allowance;
+  // The allowance only earns a place on Today when it needs attention.
+  const allowance =
+    a && (a.state === "edge" || a.state === "over")
+      ? a.state === "over"
+        ? { text: `${formatHours(a.overByHours ?? 0)} over the absence limit`, cls: styles.over }
+        : { text: `Only ${formatHours(a.leftHours ?? 0)} left to miss`, cls: styles.edge }
+      : null;
+  return (
+    <li className={phase === "done" ? styles.done : undefined}>
+      <div className={ui.row}>
+        <Time start={new Date(c.start)} end={new Date(c.end)} />
+        <div className={ui.rowMain}>
+          <p className={`${ui.rowTitle} ${ui.clamp2}`}>{c.courseTitle}</p>
+          <p className={ui.rowSub}>
+            {c.room ? `Room ${c.room}` : ""}
+            {allowance && (
+              <>
+                {c.room ? <br /> : null}
+                <span className={allowance.cls}>{allowance.text}</span>
+              </>
+            )}
+          </p>
+        </div>
+        <Status c={c} phase={phase} now={now} />
       </div>
     </li>
   );
 }
 
-function MarkStamp({ mark, nextCheck }: { mark: NonNullable<TodayClass["mark"]>; nextCheck: Date | null }) {
-  switch (mark.state) {
-    case "present":
-      return <p className={`hand ${styles.stamp} ${styles.present}`}>Present ✓</p>;
-    case "absent":
-      return <p className={`hand ${styles.stamp} ${styles.absent}`}>Marked absent ✗</p>;
-    case "mixed":
-      return (
-        <p className={`hand ${styles.stamp} ${styles.mixed}`}>
-          {formatHours(mark.presentHours)} present, {formatHours(mark.absentHours)} absent
-        </p>
-      );
-    default:
-      return (
-        <p className={styles.unmarked}>
-          <span className={`hand ${styles.stamp} ${styles.pending}`}>Not marked yet</span>
-          <span className={styles.pendingHint}>{nextCheck ? `Checked again at ${clockLabel(nextCheck)}` : "Checked again on the next round"}</span>
-        </p>
-      );
-  }
+function Status({ c, phase, now }: { c: TodayClass; phase: Phase; now: number }) {
+  const m = c.mark;
+  if (m?.state === "present") return <span className={`${ui.pill} ${ui.pillGood}`}>Present ✓</span>;
+  if (m?.state === "absent") return <span className={`${ui.pill} ${ui.pillBad}`}>Absent ✗</span>;
+  if (m?.state === "mixed") return <span className={ui.pill}>Part present</span>;
+  if (phase === "now") return <span className={`${ui.pill} ${ui.pillBrand}`}>On now</span>;
+  if (phase === "done") return <span className={ui.pill}>Not marked</span>;
+  const soon = Date.parse(c.start) - now < 3 * 3_600_000;
+  return soon ? (
+    <span className={styles.soon} suppressHydrationWarning>
+      {until(Date.parse(c.start) - now)}
+    </span>
+  ) : null;
+}
+
+function SunIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" />
+    </svg>
+  );
 }

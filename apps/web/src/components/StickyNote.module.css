@@ -1,96 +1,73 @@
+/* A notification card, frosted like the real thing, over the hero's lit panel. */
+
 .note {
-  --tone: var(--ink);
-  position: relative;
-  width: min(100%, 300px);
-  padding: 22px 18px 18px;
-  background: var(--sticky);
-  color: var(--ink);
-  transform: rotate(var(--tilt));
-  border-radius: 2px 2px 18px 2px;
-  box-shadow:
-    0 1px 0 var(--sticky-edge),
-    0 14px 24px -14px rgb(26 42 108 / 0.45),
-    0 2px 6px -2px rgb(26 42 108 / 0.18);
+  display: grid;
+  gap: 2px;
+  width: min(100%, 340px);
+  padding: 12px 14px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  color: #0f1838;
+  box-shadow: 0 18px 40px -16px rgba(10, 16, 50, 0.45);
+  text-align: left;
 }
 
-/* The curled corner. */
-.note::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 26px;
-  height: 26px;
-  border-radius: 0 0 18px 0;
-  background: linear-gradient(135deg, transparent 50%, var(--sticky-edge) 50%);
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .note {
+    background: rgba(255, 255, 255, 0.84);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
 }
 
-.tape {
-  position: absolute;
-  top: -11px;
-  left: 50%;
-  width: 84px;
-  height: 22px;
-  transform: translateX(-50%) rotate(-4deg);
-  background: rgb(255 255 255 / 0.62);
-  border-left: 1px dashed rgb(26 42 108 / 0.12);
-  border-right: 1px dashed rgb(26 42 108 / 0.12);
-  backdrop-filter: blur(1px);
-}
-
-.top {
+.app {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--tone);
+  margin-bottom: 6px;
+  color: #4a5676;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
-.glyph {
-  flex: none;
+.appIcon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: #3349d6;
+  color: #ffffff;
+}
+
+.urgent .appIcon,
+.bad .appIcon {
+  background: #d23a2e;
+}
+
+.good .appIcon {
+  background: #128a5c;
+}
+
+.when {
+  margin-left: auto;
+  color: #7a84a2;
+  font-weight: 500;
 }
 
 .label {
-  font-weight: 700;
   font-size: 0.9375rem;
-  line-height: 1.2;
-}
-
-.course {
-  margin-top: 10px;
-  font-size: 0.8125rem;
-  color: var(--ink-soft);
-  line-height: 1.3;
+  font-weight: 700;
 }
 
 .headline {
-  margin-top: 2px;
-  font-size: 1.1875rem;
-  font-weight: 800;
-  font-variation-settings: "wdth" 88;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
 .detail {
-  margin-top: 8px;
+  color: #4a5676;
   font-size: 0.875rem;
   line-height: 1.4;
-  color: var(--ink-soft);
-}
-
-.urgent {
-  --tone: var(--margin);
-}
-
-.good {
-  --tone: var(--leaf);
-}
-
-.bad {
-  --tone: var(--margin);
-}
-
-.news {
-  --tone: var(--ink);
 }

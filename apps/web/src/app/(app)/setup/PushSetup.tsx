@@ -103,7 +103,7 @@ export function PushSetup({ vapidPublicKey }: { vapidPublicKey: string | null })
         {state === "on" && (
           <>
             <div className={styles.stamp} aria-hidden="true">
-              <span className="hand">Alerts on</span>
+              <span>Alerts on ✓</span>
             </div>
             <p className={styles.lede}>
               Alerts are on for {label}. We just sent a test notification so you can see one. Want them on another phone or laptop too? Sign in there and turn
@@ -125,19 +125,19 @@ export function PushSetup({ vapidPublicKey }: { vapidPublicKey: string | null })
             <p className={styles.lede}>Apple only lets websites send notifications once they&apos;re on your Home Screen (iOS 16.4 or newer). It takes ten seconds:</p>
             <ol className={styles.steps}>
               <li>
-                <span className={`hand ${styles.num}`} aria-hidden="true">1</span>
+                <span className={styles.num} aria-hidden="true">1</span>
                 <span>
                   Tap <ShareIcon /> <strong>Share</strong> in Safari&apos;s toolbar.
                 </span>
               </li>
               <li>
-                <span className={`hand ${styles.num}`} aria-hidden="true">2</span>
+                <span className={styles.num} aria-hidden="true">2</span>
                 <span>
                   Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
                 </span>
               </li>
               <li>
-                <span className={`hand ${styles.num}`} aria-hidden="true">3</span>
+                <span className={styles.num} aria-hidden="true">3</span>
                 <span>
                   Open <strong>Bahria Alerts</strong> from your Home Screen. You&apos;ll land back here with a button to turn alerts on.
                 </span>
@@ -158,17 +158,17 @@ export function PushSetup({ vapidPublicKey }: { vapidPublicKey: string | null })
             <p className={styles.lede}>Notifications for this site were blocked, so the browser won&apos;t ask again. To unblock them:</p>
             <ol className={styles.steps}>
               <li>
-                <span className={`hand ${styles.num}`} aria-hidden="true">1</span>
+                <span className={styles.num} aria-hidden="true">1</span>
                 <span>Tap the icon to the left of the address bar (a lock or sliders).</span>
               </li>
               <li>
-                <span className={`hand ${styles.num}`} aria-hidden="true">2</span>
+                <span className={styles.num} aria-hidden="true">2</span>
                 <span>
                   Open <strong>Notifications</strong> (or Site settings) and choose <strong>Allow</strong>.
                 </span>
               </li>
               <li>
-                <span className={`hand ${styles.num}`} aria-hidden="true">3</span>
+                <span className={styles.num} aria-hidden="true">3</span>
                 <span>Reload this page and tap Turn on alerts.</span>
               </li>
             </ol>
@@ -203,7 +203,7 @@ export function PushSetup({ vapidPublicKey }: { vapidPublicKey: string | null })
       </div>
 
       <div className={styles.side} aria-hidden="true">
-        <p key={state} className={`hand ${styles.says}`}>
+        <p key={state} className={styles.says}>
           {says[state]}
         </p>
         <div className={styles.guard}>

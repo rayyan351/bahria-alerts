@@ -64,8 +64,7 @@ export function Hero({ notes, serverNow, previewAt }: { notes: NoteContent[]; se
   const note = noteIndex >= 0 ? notes[noteIndex] : undefined;
 
   return (
-    <section className={`${styles.hero} ${night ? styles.night : ""}`} aria-labelledby="hero-title">
-      {night && <div className={styles.stars} aria-hidden="true" />}
+    <section className={styles.hero} aria-labelledby="hero-title">
       <div className={styles.inner}>
         <div className={styles.copy}>
           <h1 id="hero-title" className={styles.title}>
@@ -81,13 +80,14 @@ export function Hero({ notes, serverNow, previewAt }: { notes: NoteContent[]; se
             <Link href="/signin" className={styles.cta}>
               Sign in with your CMS account
             </Link>
-            <p className={`hand ${styles.note}`}>Free, and made by a Bahria student.</p>
+            <p className={styles.tagline}>Free, and made by a Bahria student.</p>
           </div>
         </div>
 
-        <div className={styles.scene}>
+        <div className={`${styles.scene} ${night ? styles.night : ""}`}>
+          {night && <div className={styles.stars} aria-hidden="true" />}
           <div className={styles.bubble} aria-live="off">
-            <p className="hand">{night ? "Jaagte raho! I'm up, you sleep." : "On duty. I'll check the LMS for you."}</p>
+            <p className={styles.says}>{night ? "Jaagte raho! I'm up, you sleep." : "On duty. I'll check the LMS for you."}</p>
             <p className={styles.round}>
               <span>Next round at {formatPkt(round)}</span>
               <span className={styles.timer} suppressHydrationWarning>
@@ -103,7 +103,7 @@ export function Hero({ notes, serverNow, previewAt }: { notes: NoteContent[]; se
           <div className={styles.noteSlot}>
             {note && (
               <div key={noteIndex} className={styles.landing}>
-                <StickyNote note={note} tilt={noteIndex % 2 ? 4 : -4} live />
+                <StickyNote note={note} live />
               </div>
             )}
           </div>

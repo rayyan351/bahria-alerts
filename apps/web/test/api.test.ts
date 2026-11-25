@@ -605,6 +605,46 @@ describe("the Android widget", () => {
   });
 });
 
+describe("courses", () => {
+  it("lists your courses with open assignments and what's new, and shows one course's assignments, lecture notes and quizzes", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    const [coal] = await handle.db.insert(schema.courses).values({ semesterCode: "20263", semesterEncodedId: "s", offeredCourseId: "151748", encodedId: "t", title: "COAL Lab" }).returning();
+    await handle.db.insert(schema.enrollments).values({ userId: sara.userId, courseId: coal!.id });
+    const old = new Date(clock.getTime() - 10 * DAY);
+    const item = (type: string, key: string, title: string, data: Record<string, unknown>, over: Partial<typeof schema.items.$inferInsert> = {}) =>
+      handle.db.insert(schema.items).values({ courseId: coal!.id, type, key, title, data, firstSeenAt: old, ...over }).returning().then((r) => r[0]!);
+    const soon = await item("assignment", "9::lab 09#1", "Lab 09", { number: "9", extension: null, hasSolution: false }, { deadlineAt: new Date(clock.getTime() + 2 * DAY), firstSeenAt: clock });
+    const later = await item("assignment", "10::lab 10#1", "Lab 10", { number: "10", extension: { label: "Extended", missingOnly: false } }, { deadlineAt: new Date(clock.getTime() + 5 * DAY) });
+    const done = await item("assignment", "8::lab 08#1", "Lab 08", { number: "8", solutionFileName: "sol.pdf", extension: null }, { deadlineAt: new Date(clock.getTime() - DAY) });
+    await item("assignment", "7::gone#1", "Gone", { number: "7" }, { removedAt: old });
+    await item("lecture", "9::stack#1", "Stack", { week: "9", fileNames: [], fileCount: 2, videoLinks: ["https://y.test"] }, { firstSeenAt: clock });
+    await item("lecture", "10::queue#1", "Queue", { week: "10", fileNames: ["q.pdf"], videoLinks: [] });
+    await item("quiz", "1::quiz 1#1", "Quiz 1", { number: "1", hasQuizFile: true, hasSolution: false });
+    await handle.db.insert(schema.itemStatus).values([{ userId: sara.userId, itemId: done.id, submitted: true, checkedAt: clock }, { userId: ali.userId, itemId: soon.id, submitted: true, checkedAt: clock }]);
+
+    const list = await body(await api.listCourses(req("GET", "/api/courses", { cookie: sara.cookie }), deps, {}));
+    expect(list.courses).toEqual([{ id: coal!.id, title: "COAL Lab", muted: false, openAssignments: 2, nextDeadline: soon.deadlineAt!.toISOString(), newItems: 2 }]);
+
+    const one = await body(await api.course(req("GET", `/api/courses/${coal!.id}`, { cookie: sara.cookie }), deps, { courseId: coal!.id }));
+    expect(one.assignments.map((a: { title: string }) => a.title)).toEqual(["Lab 09", "Lab 10", "Lab 08"]); // open soonest first, then past
+    expect(one.assignments[0]).toMatchObject({ isNew: true, submitted: null, hasSolution: false }); // Ali's submission isn't Sara's
+    expect(one.assignments[1]).toMatchObject({ extended: true, isNew: false });
+    expect(one.assignments[2]).toMatchObject({ submitted: true, hasSolution: true });
+    expect(one.lectures).toEqual([
+      { id: expect.any(String), week: "10", title: "Queue", files: 1, videos: 0, isNew: false },
+      { id: expect.any(String), week: "9", title: "Stack", files: 2, videos: 1, isNew: true },
+    ]);
+    expect(one.quizzes).toEqual([{ id: expect.any(String), number: "1", title: "Quiz 1", hasFile: true, hasSolution: false, isNew: false }]);
+
+    // Not your course, not a course, or signed out: refused alike.
+    expect((await api.course(req("GET", `/api/courses/${coal!.id}`, { cookie: ali.cookie }), deps, { courseId: coal!.id })).status).toBe(404);
+    expect((await api.course(req("GET", "/api/courses/x", { cookie: sara.cookie }), deps, { courseId: "x" })).status).toBe(404);
+    expect((await api.listCourses(req("GET", "/api/courses"), deps, {})).status).toBe(401);
+    expect(await body(await api.listCourses(req("GET", "/api/courses", { cookie: ali.cookie }), deps, {}))).toEqual({ courses: [] });
+  });
+});
+
 describe("public config", () => {
   it("hands the browser the push public key", async () => {
     expect(await body(await api.config(req("GET", "/api/config"), deps, {}))).toEqual({ vapidPublicKey: "BPublicVapidKey" });

@@ -1,4 +1,4 @@
-/* The signed-in shell: the bar on top, the page on the copy, and (on phones) tabs under the thumb. */
+/* The signed-in shell: a frosted bar on top, a centred page, and on phones a floating frosted tab bar. */
 
 .skip {
   position: fixed;
@@ -6,10 +6,10 @@
   left: 8px;
   z-index: 50;
   padding: 10px 16px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--white);
-  font-weight: 700;
+  border-radius: 12px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 650;
   text-decoration: none;
   transform: translateY(-160%);
   transition: transform 200ms var(--out);
@@ -19,254 +19,251 @@
   transform: none;
 }
 
+/* ---------- Glass: used here and on the tab bar only ---------- */
+
+.bar,
+.tabs {
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-border);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .bar,
+  .tabs {
+    background: var(--glass);
+    -webkit-backdrop-filter: saturate(170%) blur(18px);
+    backdrop-filter: saturate(170%) blur(18px);
+  }
+}
+
+/* ---------- Top bar ---------- */
+
 .bar {
   position: sticky;
   top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: max(env(safe-area-inset-top), 12px) var(--gutter) 12px var(--margin-x);
-  min-height: calc(var(--line) * 2);
-  background: color-mix(in srgb, var(--paper) 88%, transparent);
-  backdrop-filter: blur(10px) saturate(1.2);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  border-bottom: 1.5px solid var(--rule);
+  z-index: 20;
+  border-width: 0 0 1px;
+  border-bottom-color: var(--hairline);
+  padding-top: env(safe-area-inset-top);
 }
 
+.barInner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 1080px;
+  min-height: var(--bar-h);
+  margin: 0 auto;
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
+}
+
+.gear {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  margin-right: -8px;
+  border-radius: 12px;
+  color: var(--text-2);
+  transition:
+    background-color 160ms,
+    color 160ms,
+    transform 300ms var(--spring);
+}
+
+.gear:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.gear:hover svg {
+  transform: rotate(30deg);
+}
+
+.gear svg {
+  transition: transform 400ms var(--spring);
+}
+
+.gear[aria-current="page"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+/* ---------- The page ---------- */
+
 .main {
-  position: relative;
-  z-index: 1;
-  max-width: 880px;
-  padding: calc(var(--line) * 1.5) var(--gutter) max(env(safe-area-inset-bottom), calc(var(--line) * 2)) var(--margin-x);
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 16px max(var(--gutter), env(safe-area-inset-right)) calc(var(--tabs-h) + 40px + env(safe-area-inset-bottom))
+    max(var(--gutter), env(safe-area-inset-left));
 }
 
 /* Each new page settles in: a short fade and lift, answering the tap that opened it. */
 .page {
-  animation: settle 320ms var(--out) both;
+  animation: settle 300ms var(--out) both;
 }
 
 @keyframes settle {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
 }
 
-/* ---------- Top links (big screens) ---------- */
+/* ---------- Links in the bar (big screens) ---------- */
 
 .nav {
-  display: flex;
-  gap: 4px;
-}
-
-.navLink {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-weight: 700;
-  font-size: 0.9375rem;
-  color: var(--ink-soft);
-  text-decoration: none;
-  transition: color 200ms;
-}
-
-.navLink .tabIcon svg {
-  width: 20px;
-  height: 20px;
-}
-
-.navLink:hover {
-  color: var(--ink);
-}
-
-/* The current page is circled in red pen. */
-.navLink[aria-current="page"] {
-  color: var(--ink);
-}
-
-.navLink[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  inset: 3px -2px;
-  border: 2px solid var(--margin);
-  border-radius: 52% 48% 55% 45% / 60% 50% 50% 40%;
-  transform: rotate(-3deg);
-  animation: circle 420ms var(--spring) both;
-}
-
-/* ---------- Bottom tabs (phones) ---------- */
-
-.tabs {
   display: none;
 }
 
-.tabIcon {
-  position: relative;
-  display: grid;
-  place-items: center;
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 160ms,
+    color 160ms;
 }
 
-@media (max-width: 719px) {
-  .nav {
-    display: none;
-  }
+.navLink:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
 
-  .tabs {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 20;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    padding: 6px max(env(safe-area-inset-right), 8px) max(env(safe-area-inset-bottom), 8px) max(env(safe-area-inset-left), 8px);
-    background: color-mix(in srgb, var(--paper) 92%, transparent);
-    backdrop-filter: blur(12px) saturate(1.3);
-    -webkit-backdrop-filter: blur(12px) saturate(1.3);
-    border-top: 1.5px solid var(--rule);
-    box-shadow: 0 -10px 24px -18px rgb(26 42 108 / 0.35);
-  }
+.navLink[aria-current="page"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
 
-  .main {
-    padding-bottom: calc(84px + env(safe-area-inset-bottom) + var(--line));
-  }
+.navLink .tabIcon {
+  display: grid;
+}
+
+/* ---------- Tab bar (phones) ---------- */
+
+.tabs {
+  position: fixed;
+  z-index: 20;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: var(--tabs-h);
+  padding: 6px;
+  border-radius: 24px;
+  box-shadow: var(--glass-shadow);
 }
 
 .tab {
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 3px;
-  min-height: 60px;
-  border-radius: 16px;
-  color: var(--ink-soft);
+  gap: 2px;
+  border-radius: 18px;
+  color: var(--text-3);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    color 200ms,
-    transform 220ms var(--spring);
-}
-
-.tab:active {
-  transform: scale(0.92);
-  transition-duration: 80ms;
+  transition: color 160ms;
 }
 
 .tab .tabIcon {
+  display: grid;
+  place-items: center;
   width: 52px;
-  height: 34px;
+  height: 30px;
+  border-radius: 999px;
+  transition:
+    background-color 200ms,
+    transform 260ms var(--spring);
+}
+
+.tab:active .tabIcon {
+  transform: scale(0.9);
 }
 
 .tabLabel {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.1;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1;
 }
 
 .tab[aria-current="page"] {
-  color: var(--ink);
+  color: var(--brand);
 }
 
-.tab[aria-current="page"] .tabLabel {
-  font-weight: 900;
+.tab[aria-current="page"] .tabIcon {
+  background: var(--brand-soft);
 }
 
-/* The open tab: its icon circled in red pen, drawn as you tap. */
-.tab[aria-current="page"] .tabIcon::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--margin);
-  border-radius: 52% 48% 55% 45% / 60% 50% 50% 40%;
-  background: color-mix(in srgb, var(--highlight) 45%, transparent);
-  transform: rotate(-4deg);
-  animation: circle 420ms var(--spring) both;
-}
-
-.tab svg {
-  position: relative;
-}
-
-@keyframes circle {
-  from {
-    transform: rotate(-12deg) scale(0.6);
-    opacity: 0;
+@media (max-width: 359px) {
+  .tabLabel {
+    font-size: 0.6875rem;
+    letter-spacing: -0.01em;
+  }
+  .tab .tabIcon {
+    width: 44px;
   }
 }
 
-/* ---------- Loading: the page's shape in faint pencil ---------- */
+@media (min-width: 760px) {
+  .nav {
+    display: flex;
+    gap: 4px;
+    margin-left: 24px;
+  }
+  .tabs {
+    display: none;
+  }
+  .main {
+    padding-top: 32px;
+    padding-bottom: 64px;
+  }
+}
+
+/* ---------- Loading: the page's shape, shimmering ---------- */
 
 .skeleton {
   display: grid;
-  gap: 14px;
-  max-width: 40rem;
+  gap: 16px;
+  padding-top: 8px;
 }
 
 .skTitle,
 .skLine,
-.skDot,
-.skText > span {
+.skCard {
   display: block;
-  border-radius: 8px;
-  background: linear-gradient(90deg, var(--paper-deep) 0%, color-mix(in srgb, var(--rule) 70%, var(--paper)) 50%, var(--paper-deep) 100%) 0 0 / 200% 100%;
-  animation: pencil 1.4s ease-in-out infinite;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 50%, var(--surface-3) 100%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
 }
 
 .skTitle {
-  width: min(60%, 320px);
-  height: 44px;
+  width: 48%;
+  height: 34px;
 }
 
 .skLine {
-  width: min(85%, 420px);
+  width: 70%;
   height: 16px;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 
-.skRow {
-  display: grid;
-  grid-template-columns: 36px 1fr;
-  gap: 12px;
-  padding: 10px 0 14px;
-  border-bottom: 1.5px dashed var(--rule);
-  opacity: calc(1 - var(--i) * 0.2);
+.skCard {
+  height: 220px;
+  border-radius: var(--radius-l);
 }
 
-.skDot {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-}
-
-.skText {
-  display: grid;
-  gap: 8px;
-}
-
-.skText > span:first-child {
-  width: 40%;
-  height: 12px;
-}
-
-.skText > span:last-child {
-  width: 75%;
-  height: 18px;
-}
-
-@keyframes pencil {
+@keyframes shimmer {
   to {
     background-position: -200% 0;
-  }
-}
-
-/* ---------- The smallest phones ---------- */
-
-@media (max-width: 359px) {
-  .bar > a:first-child svg {
-    display: none;
   }
 }

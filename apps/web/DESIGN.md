@@ -1,114 +1,93 @@
 # Bahria Alerts design
 
-## Idea
+## Direction: calm, with glass accents (25 Nov 2026)
 
-**The Chowkidar.** Every Karachi student knows the night watchman who walks the street calling
-"Jaagte raho!". Bahria Alerts is one: it walks the LMS every 30 minutes so students don't have to.
-He is the product's character, and the hero knows Karachi's real time: whistle by day, lantern
-after dark, and a live countdown to his real next round (`src/lib/rounds.ts`, same schedule as
-`neon.ts`).
+Chosen by the owner after a classmate found the first design ("the Chowkidar on an exercise copy")
+cluttered. The brief: clean and professional, still distinctive, easy for anyone, works on every
+phone. The watchman (`components/Chowkidar`) stays as the product's character: the landing hero,
+the sign-in card and empty screens.
 
-**Material: a school exercise copy.** Cool white paper, blue ruling every 32 px, the red margin
-line, all text in ballpoint-blue ink (never black). Alerts are sticky notes slapped onto the copy.
+- **A soft lit background** (`body::before`: three faint glows, fixed, no blur) under **solid
+  cards**, so text is always crisp, in sunlight too.
+- **Frosted glass on the two floating bars only** (the top bar, the phone tab bar) and the hero's
+  notification card. Blur is costly on budget Android phones, so it is never used for content;
+  where `backdrop-filter` isn't supported the bars fall back to a near-solid fill.
+- **One typeface**: Archivo (self-hosted), headings slightly wide (`wdth` 106 to 112), body normal.
+  No handwriting font, no ruled lines.
+- **Colour means something**: one accent (royal indigo, `--brand`) for actions and "you are here";
+  green good, amber close to a limit, red urgent or over. Everything else is neutral.
+- **Progressive disclosure**: every alert and attendance row is two lines; a tap opens the
+  details and the one next step (`<details>`, so it works with no JavaScript and with screen
+  readers).
+- Light and dark follow the phone (`prefers-color-scheme`); `themeColor` matches each.
 
 ## Tokens (`src/app/globals.css`)
 
-| Token | Hex | Role |
-| --- | --- | --- |
-| paper | `#f4f6fb` | page |
-| rule | `#cbd8f0` | ruled lines, dividers |
-| ink | `#1a2a6c` | all text, outlines, primary buttons |
-| margin | `#e5483b` | the margin line, urgency, destructive |
-| highlight | `#ffe14d` | hover marks, the badge |
-| leaf | `#1f9d6a` | good news (submitted, present, result) |
-| sticky | `#fff3a6` | alert notes |
-| night / lantern | `#0e1838` / `#ffb43d` | the hero after dark |
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `--bg` | `#eef1f8` | `#0a0f1f` | page |
+| `--surface` / `-2` / `-3` | white / `#f4f6fb` / `#e9edf6` | `#121a31` / `#18213b` / `#212b48` | cards, hover, tracks |
+| `--text` / `-2` / `-3` | `#0f1838` / `#4a5676` / `#7a84a2` | `#edf0fa` / `#aab3cf` / `#7983a2` | text levels |
+| `--brand` | `#3349d6` | `#8d9bff` | the one accent |
+| `--good` / `--warn` / `--bad` | `#128a5c` / `#b86e00` / `#d23a2e` | `#45d19a` / `#f3b544` / `#ff7b6e` | meaning only |
+| `--glass` | white 68% | navy 62% | the two bars |
 
-- Rhythm: `--line: 32px`. Vertical spacing is in lines.
-- Content starts right of the margin line (`--margin-x`), left-aligned.
+Radius: cards 22, inner 16/12, buttons 14. Shadows are soft and low. The watchman keeps his own
+palette (`--ink`, `--margin`, `--highlight`, `--lantern`).
 
-## Type
+## Building blocks (`src/components/ui.module.css`)
 
-- **Archivo** (variable, width axis 62 to 125). Headlines extra-wide and black (`wdth` 112 to 125,
-  weight 900, tight leading). UI and body at normal width. Numbers condensed (`wdth` 75) and tabular.
-- **Kalam** (handwriting, South Asian) only for the watchman's voice and notes in the margin.
-- Sentence case everywhere. No all-caps labels, no eyebrow labels, no "→" on buttons.
+`pageHead/pageTitle/pageSub` (a title and at most one quiet line), `section/sectionTitle`, `card`,
+`list` + `row` (60 px rows split by hairlines; the whole row is the target), `well` (tinted icon
+square), `pill` (status), `newDot`, `btn` (+ `primary`, `danger`, `small`), `switch` (on/off),
+`input`/`select`, `banner`, `error`, `empty`, `clamp2` (two lines then an ellipsis: long course
+names stay readable instead of being cut to "Comm…").
+
+## Navigation
+
+- Four places, each an icon and a word: **Today, Alerts, Courses, Attendance**. Settings is the
+  gear in the top bar (named for screen readers and in a tooltip).
+- Phones (below 760 px): a floating frosted tab bar, the open tab in the accent with a soft pill.
+  Big screens: the same four as links in the top bar.
+- Shared layout (`src/app/(app)/layout.tsx`), page settle (`template.tsx`), shimmer skeleton
+  (`loading.tsx`).
+
+## Screens
+
+- **Today**: an "On now" card (accent gradient, time left, progress) or a "Next class" card, then
+  the day as one list: time, course and room, and one status pill (Present ✓, Absent ✗, On now,
+  Not marked, or "in 40 min"). The allowance shows only when it needs attention (amber/red). After
+  the last class, tomorrow's list.
+- **Alerts**: grouped by Karachi day. Row: tinted icon, label and time, then "Course: what" in two
+  lines. Tap for the detail and the next step. "Submitted ✓" as a green pill. A tap on a
+  notification opens `/alerts?a=<id>`: that alert scrolls into view, opens and glows briefly.
+- **Courses** (new): each course with what's due next and how many things are new (last 3 days);
+  muted courses say so. A course page has its alerts switch (mute moved here from Settings) and
+  three tabs (Assignments, Lectures, Quizzes): status pills, "Solution posted", week numbers, file
+  counts, and a dot on new items.
+- **Attendance**: a one-line verdict card, then each course as name, slim meter and the hours left
+  (coloured by state); tap for the advice sentence and the raw numbers.
+- **Settings**: grouped cards (account, devices, course alerts, the Android widget, sign out or
+  leave).
+- **Landing**: the one bold moment: a lit panel (sky by day, dusk when the phone is in dark mode,
+  Karachi night after dark) where the watchman whistles and a real-looking notification slides in,
+  worded by the real notification code. Then calm cards: what it watches, three numbered steps,
+  how the password is sealed, questions.
 
 ## Motion
 
-- One orchestrated moment: on load the headline stretches awake (width 62 → 112), the watchman
-  rises, blows the whistle, and an alert sticky note slaps onto the page. Tapping him repeats it
-  with another kind of alert.
-- Ambient: he blinks; his eyes follow the pointer (fine pointers only); the lantern flickers.
-- Everything else moves only in answer to the user (press, toggle, open).
-- Springs are CSS `linear()` curves (`--spring`, `--spring-soft`): no animation library.
-- `prefers-reduced-motion` turns it all off.
+Pages settle in (300 ms). Rows open with a short fade. Meters grow once. The switch and tabs move
+with spring curves (`--spring`, CSS `linear()`, no library). The hero plays once on load.
+`prefers-reduced-motion` turns it all off. `scrollbar-gutter: stable` keeps pages from jumping
+sideways.
 
-## Components
+## Writing
 
-- `Chowkidar` — the SVG watchman (`night`, `whistling`).
-- `StickyNote` — an alert as a note; tone colours the label (urgent/bad red, good green).
-- `Glyph` — one ballpoint icon per alert kind (`AlertGlyph` in `@bahria-alerts/core`).
-- `Wordmark` — "Bahria Alerts" set wide, with the whistle.
-- Alert wording comes from `describeEvent` in `@bahria-alerts/core`, the same code that words
-  emails and push notifications.
+Sentence case. No all-caps labels, no eyebrows. Plain verbs ("Turn on alerts", "Sign in again").
+Every empty screen says what it is and what happens next.
 
-## Navigation (signed in)
+## Checking
 
-- Four places, each an icon plus a word, never an icon alone: **Today**, **Alerts**, **Attendance**,
-  **Settings**. The app opens on Today.
-- Phones (below 720 px): big tabs under the thumb, 60 px tall; the open tab's icon is circled in red
-  pen on a highlighter dot. Big screens: the same three along the top, the open one circled.
-- The signed-in screens share one layout (`src/app/(app)/layout.tsx`), so the bar and tabs never
-  reload; each page settles in (`template.tsx`), and a pencil-sketch skeleton shows at once on tap
-  (`loading.tsx`).
-- Writing for everyone: one main button per alert, labelled with what it does ("Submit on LMS",
-  "Open lecture notes", "See your attendance"); plain sentences that say what to do next.
-
-## Alerts: buttons and opening from a notification
-
-- An alert gets a button only when the app itself has the next step ("See your attendance",
-  "Sign in again", "Open the CMS" for surveys): solid ink when it is urgent, outlined otherwise.
-  (LMS links were tried and removed: the LMS signs students out, so they saved no steps.)
-- "Submitted ✓" is a green teacher's stamp, from the student's own submission state.
-- A tap on a notification opens `/alerts?a=<id>`: that alert scrolls into view and is swept with a
-  highlighter, which fades after a few seconds. The address is tidied back to `/alerts`.
-
-## Today
-
-- The day as a **timeline down the ruled page**: start times on the left (condensed, tabular), a
-  dashed ballpoint line with one dot per class (filled when done, a beating red dot for the class on
-  now), and the class itself on the right with its room.
-- The class on now is swept with the highlighter and has a thin progress bar.
-- A finished class gets the teacher's stamp: green "Present ✓", red "Marked absent ✗", or a faint
-  dashed "Not marked yet" with when the next check is. Under each, a quiet link with the course's
-  hours left to miss.
-- One handwritten line on top says the one thing to know ("Linear Algebra is on now.",
-  "Classes are over for today."). After the last class, the next day's classes are listed.
-- Phases update every 30 s; the data refreshes when the app comes back to the screen.
-
-## Attendance
-
-- One row per course on the ruled copy, most urgent first. The big condensed number is **hours left
-  to miss this semester** ("+1 h over" when past the limit), coloured by state: leaf (fine), ink
-  with an amber bar (a week of classes or less left), red pen with a "!" in the margin (over).
-- The memorable bit: the **allowance as a school ruler**: one tick per hour they may miss, filled
-  in as hours are missed (hatched red when over), the limit drawn in red pen at the end with
-  "12 h allowed" handwritten above. The bars fill one after another on load.
-- Under it, one plain sentence ("You can still miss 9 hours (3 classes) this semester."), then the
-  raw facts: missed of allowed, attended so far, meets N hours a week (marked when estimated from
-  credit hours).
-- A one-line verdict in the teacher's pen at the top ("You're fine in every course. Well done.").
-
-## Responsive
-
-- Phones first. Below 900 px the hero becomes headline → compact scene (bubble and note left,
-  watchman right) → copy → button, so the watchman is on the first screen.
-- Checked at 360×740, 390×844, 412×915, 768×1024, 820×1180, 1280 and 1440 wide.
-- Safe-area insets for iPhone home-screen use.
-
-## Reviewing locally
-
-`pnpm --filter @bahria-alerts/web dev` then `http://localhost:3000/?at=2026-11-16T16:00:00Z` shows
-the page at another time (development only). A device-preview page can frame several sizes at once
-(not committed).
+Checked at 360×780, 390×844, 768×1024, 1024×768 and 1280 wide, light and dark. Locally:
+`pnpm --filter @bahria-alerts/web seed:demo` (dev branch), `pnpm --filter @bahria-alerts/web dev`,
+and a device-preview page that frames several sizes at once (not committed).

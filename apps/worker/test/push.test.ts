@@ -14,13 +14,24 @@ describe("renderPush", () => {
     expect(n).toMatchObject({ url: "/alerts", urgency: "normal", ttlSeconds: 86_400 });
   });
 
-  it("several alerts: the most urgent first, at most four lines", () => {
+  it("several alerts: the most urgent first; new things of one kind in one course become one line", () => {
     const reminder = { kind: "reminder_3h", payload: { title: "Lab 09", courseTitle: "COAL Lab", deadline: "2026-11-16T07:00:00.000Z" } };
     const n = renderPush([created("A"), created("B"), created("C"), reminder, created("D"), created("E")], opts);
     expect(n.title).toBe("🚨 Due in 2 hours (+5 more)");
-    expect(n.body.split("\n")).toHaveLength(5);
-    expect(n.body.split("\n")[4]).toBe("…and 2 more");
+    expect(n.body.split("\n")).toEqual(["🚨 COAL Lab: Lab 09", "📝 5 new assignments in COAL Lab: A, B, C, D, E"]);
     expect(n).toMatchObject({ urgency: "high", ttlSeconds: 3 * 3600 });
+  });
+
+  it("a check that finds many lecture notes says how many, and which", () => {
+    const lecture = (week: number) => ({ kind: "item_created", payload: { itemType: "lecture", title: `Lecture ${week}`, week: String(week), courseTitle: "Civic & Community Engagement" } });
+    const n = renderPush([9, 10, 11, 12, 13, 14, 15, 16].map(lecture), opts);
+    expect(n.title).toBe("📚 8 new lecture notes");
+    expect(n.body).toBe("Civic & Community Engagement: Lecture 9, Lecture 10, Lecture 11, Lecture 12, Lecture 13, Lecture 14, Lecture 15, Lecture 16");
+    // Different courses stay apart, at most four lines.
+    const many = renderPush(["A", "B", "C", "D", "E"].map((c) => created(`Lab in ${c}`, `Course ${c}`)), opts);
+    expect(many.title).toBe("📝 New assignment (+4 more)");
+    expect(many.body.split("\n")).toHaveLength(5);
+    expect(many.body.split("\n")[4]).toBe("…and 1 more");
   });
 
   it("an attendance mark is sent as high priority, so it shows the moment it's found", () => {

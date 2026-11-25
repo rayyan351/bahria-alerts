@@ -6,17 +6,18 @@ import { ago } from "../../../lib/time";
 import { getAccountStatus } from "../../../server/account";
 import { getDeps } from "../../../server/deps";
 import { pageSession } from "../../../server/page-session";
-import { CourseList, DeleteData, DeviceList, SignOutButton } from "./SettingsParts";
+import { Chevron } from "../courses/Chevron";
+import { DeleteData, DeviceList, SignOutButton } from "./SettingsParts";
 import styles from "./settings.module.css";
 import { WidgetConnect } from "./WidgetConnect";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
 
-const STATUS: Record<string, string> = {
-  active: "Connected",
-  wrong_password: "Paused: the CMS rejected your saved password",
-  needs_signin: "Paused: please sign in again",
+const STATUS: Record<string, { text: string; good: boolean }> = {
+  active: { text: "Connected", good: true },
+  wrong_password: { text: "Paused: password rejected", good: false },
+  needs_signin: { text: "Paused: sign in again", good: false },
 };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -25,70 +26,95 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const deps = getDeps();
   const status = await getAccountStatus(deps, session.userId);
   const now = deps.now();
-  const ok = status.status === "active";
+  const state = STATUS[status.status] ?? { text: status.status, good: false };
   const needsApp = (await searchParams).widget === "get-app";
 
   return (
     <>
-      <h1 className={styles.title}>Settings</h1>
+      <header className={ui.pageHead}>
+        <h1 className={ui.pageTitle}>Settings</h1>
+      </header>
 
-      <section className={styles.section} aria-labelledby="account">
-        <h2 id="account" className={styles.h2}>
+      <section aria-labelledby="account">
+        <h2 id="account" className={ui.sectionTitle}>
           Your CMS account
         </h2>
-        <dl className={styles.facts}>
-          <div>
-            <dt>Enrollment</dt>
-            <dd className="hand">{status.enrollment}</dd>
-          </div>
-          <div>
-            <dt>Status</dt>
-            <dd className={ok ? styles.ok : styles.bad}>{STATUS[status.status] ?? status.status}</dd>
-          </div>
-          <div>
-            <dt>Last checked</dt>
-            <dd>{status.lastCheckedAt ? ago(new Date(status.lastCheckedAt), now) : "Not yet"}</dd>
-          </div>
-        </dl>
-        <p className={styles.after}>
-          Changed your CMS password?{" "}
-          <Link href="/signin" className={ui.link}>
-            Sign in again with the new one
-          </Link>
-        </p>
+        <ul className={`${ui.card} ${ui.list}`}>
+          <li>
+            <div className={ui.row}>
+              <span className={ui.rowMain}>Enrollment</span>
+              <span className={styles.value}>{status.enrollment}</span>
+            </div>
+          </li>
+          <li>
+            <div className={ui.row}>
+              <span className={ui.rowMain}>Status</span>
+              <span className={`${ui.pill} ${state.good ? ui.pillGood : ui.pillBad}`}>{state.text}</span>
+            </div>
+          </li>
+          <li>
+            <div className={ui.row}>
+              <span className={ui.rowMain}>Last checked</span>
+              <span className={styles.value}>{status.lastCheckedAt ? ago(new Date(status.lastCheckedAt), now) : "Not yet"}</span>
+            </div>
+          </li>
+          <li>
+            <Link href="/signin" className={ui.row}>
+              <span className={ui.rowMain}>
+                <span className={ui.rowTitle}>Changed your CMS password?</span>
+                <span className={ui.rowSub}>Sign in again with the new one</span>
+              </span>
+              <Chevron />
+            </Link>
+          </li>
+        </ul>
       </section>
 
-      <section className={styles.section} aria-labelledby="courses">
-        <h2 id="courses" className={styles.h2}>
-          Courses
-        </h2>
-        <p className={styles.intro}>Found from your own LMS. Mute a course to stop its class alerts; your attendance and results still come.</p>
-        <CourseList courses={status.courses} />
-      </section>
-
-      <section className={styles.section} aria-labelledby="devices">
-        <h2 id="devices" className={styles.h2}>
+      <section className={ui.section} aria-labelledby="devices">
+        <h2 id="devices" className={ui.sectionTitle}>
           Devices that get alerts
         </h2>
         <DeviceList devices={status.devices} pushAvailable={status.pushAvailable} />
       </section>
 
-      <section className={styles.section} aria-labelledby="widget-title" id="widget">
-        <h2 id="widget-title" className={styles.h2}>
-          Home screen widget (Android)
+      <section className={ui.section} aria-labelledby="courses">
+        <h2 id="courses" className={ui.sectionTitle}>
+          Course alerts
         </h2>
-        <WidgetConnect widgets={status.widgets} needsApp={needsApp} />
+        <ul className={`${ui.card} ${ui.list}`}>
+          <li>
+            <Link href="/courses" className={ui.row}>
+              <span className={ui.rowMain}>
+                <span className={ui.rowTitle}>Mute or unmute a course</span>
+                <span className={ui.rowSub}>
+                  {status.courses.filter((c) => c.muted).length > 0
+                    ? `${status.courses.filter((c) => c.muted).length} muted. Open a course to change it.`
+                    : "Open a course in Courses to change it."}
+                </span>
+              </span>
+              <Chevron />
+            </Link>
+          </li>
+        </ul>
       </section>
 
-      <section className={styles.section} aria-labelledby="leave">
-        <h2 id="leave" className={styles.h2}>
+      <section className={ui.section} aria-labelledby="widget-title" id="widget">
+        <h2 id="widget-title" className={ui.sectionTitle}>
+          Home screen widget (Android)
+        </h2>
+        <div className={`${ui.card} ${ui.cardPad}`}>
+          <WidgetConnect widgets={status.widgets} needsApp={needsApp} />
+        </div>
+      </section>
+
+      <section className={ui.section} aria-labelledby="leave">
+        <h2 id="leave" className={ui.sectionTitle}>
           Sign out or leave
         </h2>
-        <p className={styles.intro}>Signing out only affects this browser: alerts keep coming to your devices.</p>
-        <div className={styles.row}>
+        <div className={`${ui.card} ${ui.cardPad} ${styles.leave}`}>
+          <p className={ui.muted}>Signing out only affects this browser. Alerts keep coming to your devices.</p>
           <SignOutButton />
-        </div>
-        <div className={styles.danger}>
+          <hr className={styles.rule} />
           <DeleteData />
         </div>
       </section>

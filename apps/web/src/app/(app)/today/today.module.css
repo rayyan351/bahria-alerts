@@ -1,395 +1,137 @@
-/* Today: the day as a timeline down the ruled copy. Times on the left, a ballpoint line with a dot
-   per class, the class on now swept with a highlighter, finished ones stamped by the teacher. */
+/* Today: the class on now (or next) up top, then the day as one list with a status per class. */
 
-.head {
-  margin-bottom: 6px;
-}
-
-.title {
-  font-size: clamp(2.2rem, 7vw, 3.4rem);
-  line-height: 1;
-  font-weight: 900;
-  font-variation-settings: "wdth" 118;
-  letter-spacing: -0.028em;
-}
-
-.date {
-  margin-top: 4px;
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--margin);
-}
-
-.status {
-  margin-top: 8px;
-  max-width: 36rem;
-  color: var(--ink-soft);
-  line-height: 1.55;
-}
-
-.status strong {
-  color: var(--ink);
-}
-
-.summary {
-  margin: 14px 0 calc(var(--line) * 0.5);
-  font-size: clamp(1.4rem, 5vw, 1.75rem);
-  font-weight: 700;
-  line-height: 1.25;
-  max-width: 34rem;
-  animation: write 600ms var(--out) both;
-}
-
-.summary:empty {
-  display: none;
-}
-
-/* ---------- The timeline ---------- */
-
-.day {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: 40rem;
-}
-
-.cls {
+.now {
   position: relative;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: 74px 22px minmax(0, 1fr);
-  column-gap: 10px;
-  padding: 14px 0 18px;
-  animation: rise 460ms var(--out) both;
-  animation-delay: calc(var(--i) * 70ms);
+  gap: 4px;
+  padding: 20px;
+  border-radius: var(--radius-l);
+  color: #ffffff;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(120, 220, 255, 0.35), transparent 55%),
+    linear-gradient(135deg, #3349d6 0%, #5a3fd6 100%);
+  box-shadow: 0 16px 36px -18px rgba(51, 73, 214, 0.7);
 }
 
-/* The line joining the dots. */
-.cls::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(74px + 10px + 10px);
-  width: 2px;
-  background: repeating-linear-gradient(to bottom, var(--ink-faint) 0 5px, transparent 5px 9px);
+.next {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-1);
 }
 
-.cls:first-child::before {
-  top: 22px;
-}
-
-.cls:last-child::before {
-  bottom: calc(100% - 22px);
-}
-
-.time {
-  display: grid;
-  align-content: start;
-  padding-top: 1px;
-  text-align: right;
-}
-
-.start {
-  font-size: 1.125rem;
-  font-weight: 900;
-  font-variation-settings: "wdth" 80;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.end {
-  font-size: 0.75rem;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.node {
-  position: relative;
-  z-index: 1;
-  justify-self: center;
-  width: 16px;
-  height: 16px;
-  margin-top: 4px;
-  border: 2.5px solid var(--ink);
-  border-radius: 50%;
-  background: var(--paper);
-}
-
-.done .node {
-  background: var(--ink);
-}
-
-.now .node {
-  border-color: var(--margin);
-  background: var(--margin);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--margin) 45%, transparent);
-  animation: beat 1.8s ease-out infinite;
-}
-
-.body {
-  position: relative;
-  min-width: 0;
-}
-
-.course {
-  font-size: 1.1875rem;
-  font-weight: 800;
-  font-variation-settings: "wdth" 96;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.done .course {
-  color: var(--ink-soft);
-}
-
-.room {
-  margin-top: 2px;
+.nowLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.875rem;
-  color: var(--ink-soft);
+  font-weight: 650;
+  opacity: 0.9;
 }
 
-.phase {
-  margin-top: 6px;
-  font-size: 0.9375rem;
-  font-weight: 700;
+.next .nowLabel {
+  color: var(--brand);
+  opacity: 1;
 }
 
-/* The class on now: swept with the highlighter, with how much of it is done. */
-.now .body::before {
-  content: "";
-  position: absolute;
-  inset: -6px -8px -8px -10px;
-  z-index: -1;
-  border-radius: 6px 14px 8px 12px;
-  background: color-mix(in srgb, var(--highlight) 55%, transparent);
-  transform-origin: left center;
-  animation: sweep 620ms var(--out) 200ms both;
-}
-
-.now .phase {
-  color: var(--margin);
-}
-
-.onNow {
-  display: grid;
-  gap: 6px;
-}
-
-.progress {
-  display: block;
+.pulse {
+  width: 8px;
   height: 8px;
-  max-width: 260px;
-  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #7dffc4;
+  box-shadow: 0 0 0 0 rgba(125, 255, 196, 0.7);
+  animation: pulse 2s var(--out) infinite;
+}
+
+.nowCourse {
+  font-size: 1.375rem;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.nowMeta {
+  font-size: 0.9375rem;
+  opacity: 0.88;
+}
+
+.next .nowMeta {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.bar {
+  display: block;
+  height: 6px;
+  margin-top: 12px;
   border-radius: 999px;
-  background: var(--white);
+  background: rgba(255, 255, 255, 0.25);
   overflow: hidden;
 }
 
-.progress > span {
+.bar > span {
   display: block;
   height: 100%;
-  width: calc(var(--progress) * 100%);
-  background: var(--ink);
-  transition: width 600ms var(--out);
+  border-radius: inherit;
+  background: #ffffff;
+  transform-origin: left;
+  transition: transform 600ms var(--out);
 }
 
-/* ---------- Marks: the teacher's stamp ---------- */
+/* The time column: start strong, end quiet. */
+.time {
+  flex: none;
+  display: grid;
+  width: 68px;
+  line-height: 1.25;
+}
 
-.stamp {
-  display: inline-block;
-  margin-top: 8px;
-  padding: 1px 12px 0;
-  border: 2px solid currentColor;
-  border-radius: 10px;
-  font-size: 1.125rem;
+.start {
   font-weight: 700;
-  line-height: 1.6;
-  transform: rotate(-3deg);
-  animation: stamp 420ms var(--spring) both;
+  font-size: 0.9375rem;
 }
 
-.present {
-  color: var(--leaf);
+.end {
+  color: var(--text-3);
+  font-size: 0.8125rem;
 }
 
-.absent {
-  color: var(--margin);
+.done .time,
+.done :global(p) {
+  color: var(--text-2);
 }
 
-.mixed {
-  color: var(--ink);
+.soon {
+  flex: none;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.unmarked {
+.edge {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.over {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.free {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: 14px;
+  padding: 16px;
 }
 
-.pending {
-  color: var(--ink-faint);
-  border-style: dashed;
-  animation: none;
-}
-
-.pendingHint {
-  margin-top: 8px;
-  font-size: 0.8125rem;
-  color: var(--ink-soft);
-}
-
-/* How much of the course's allowance is left: a quiet link to the attendance page. */
-.allow {
-  display: inline-block;
-  margin-top: 8px;
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-decoration: none;
-  border-bottom: 1.5px dashed currentColor;
-}
-
-.allow_safe {
-  color: var(--leaf);
-}
-
-.allow_edge {
-  color: var(--ink);
-  background: linear-gradient(color-mix(in srgb, var(--highlight) 70%, transparent), color-mix(in srgb, var(--highlight) 70%, transparent)) no-repeat 0 85% / 100% 0.45em;
-}
-
-.allow_over {
-  color: var(--margin);
-}
-
-/* ---------- The next day with classes ---------- */
-
-.next {
-  margin-top: calc(var(--line) * 1.25);
-  max-width: 40rem;
-}
-
-.nextTitle {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: var(--line);
-  color: var(--margin);
-}
-
-.nextList {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-}
-
-.nextItem {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-items: baseline;
-  padding: 8px 0;
-  border-bottom: 1.5px dashed var(--rule);
-}
-
-.nextTime {
-  font-weight: 900;
-  font-variation-settings: "wdth" 80;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.nextCourse {
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.nextRoom {
-  font-size: 0.8125rem;
-  color: var(--ink-soft);
-}
-
-/* ---------- Empty ---------- */
-
-.empty {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-  padding-top: 8px;
-}
-
-.emptyGuard {
-  width: 150px;
-}
-
-.emptyTitle {
-  margin-top: 8px;
-  font-family: var(--font-hand);
-  font-size: 1.75rem;
-  line-height: 1.2;
-}
-
-.emptyText {
-  max-width: 30rem;
-  color: var(--ink-soft);
-  line-height: 1.55;
-}
-
-/* ---------- Motion ---------- */
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-@keyframes write {
-  from {
-    opacity: 0;
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes sweep {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@keyframes stamp {
-  from {
-    opacity: 0;
-    transform: rotate(-12deg) scale(1.5);
-  }
-}
-
-@keyframes beat {
+@keyframes pulse {
   70% {
-    box-shadow: 0 0 0 10px color-mix(in srgb, var(--margin) 0%, transparent);
+    box-shadow: 0 0 0 8px rgba(125, 255, 196, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--margin) 0%, transparent);
-  }
-}
-
-@media (max-width: 380px) {
-  .cls {
-    grid-template-columns: 62px 20px minmax(0, 1fr);
-    column-gap: 8px;
-  }
-  .cls::before {
-    left: calc(62px + 8px + 9px);
-  }
-  .nextItem {
-    grid-template-columns: 62px minmax(0, 1fr);
-  }
-  .nextRoom {
-    grid-column: 2;
+    box-shadow: 0 0 0 0 rgba(125, 255, 196, 0);
   }
 }

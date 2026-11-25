@@ -11,56 +11,6 @@ import styles from "./settings.module.css";
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
 
-/** One switch per course. Flips at once; flips back if the server says no. */
-export function CourseList({ courses }: { courses: AccountStatus["courses"] }) {
-  const [muted, setMuted] = useState(() => new Map(courses.map((c) => [c.id, c.muted])));
-  const [error, setError] = useState<string | null>(null);
-
-  async function toggle(id: string) {
-    const next = !muted.get(id);
-    setError(null);
-    setMuted((m) => new Map(m).set(id, next));
-    try {
-      await api(`/api/courses/${id}`, { method: "PATCH", body: { muted: next } });
-    } catch (err) {
-      setMuted((m) => new Map(m).set(id, !next));
-      setError(message(err));
-    }
-  }
-
-  if (courses.length === 0) {
-    return <p className={styles.quiet}>Your courses appear here after your first check.</p>;
-  }
-
-  return (
-    <>
-      <ul className={styles.courses}>
-        {courses.map((c) => {
-          const on = !muted.get(c.id);
-          return (
-            <li key={c.id}>
-              <span className={styles.courseName}>{c.title}</span>
-              <button type="button" role="switch" aria-checked={on} className={styles.switch} onClick={() => toggle(c.id)} aria-label={`Alerts for ${c.title}`}>
-                <span className={styles.box} aria-hidden="true">
-                  <svg viewBox="0 0 24 24" className={styles.tick}>
-                    <path d="M4.5 12.5l5 5L19.5 7" />
-                  </svg>
-                </span>
-                <span className={styles.switchText}>{on ? "On" : "Muted"}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {error && (
-        <p className={ui.error} role="alert">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
 export function DeviceList({ devices, pushAvailable }: { devices: AccountStatus["devices"]; pushAvailable: boolean }) {
   const router = useRouter();
   const [list, setList] = useState(devices);
@@ -82,35 +32,38 @@ export function DeviceList({ devices, pushAvailable }: { devices: AccountStatus[
 
   return (
     <>
-      {list.length === 0 ? (
-        <p className={styles.quiet}>No device gets notifications yet. You can still see every alert on the alerts page.</p>
-      ) : (
-        <ul className={styles.devices}>
-          {list.map((d) => (
-            <li key={d.id}>
-              <div>
-                <p className={styles.deviceName}>{d.label ?? "A device"}</p>
-                <p className={styles.deviceMeta}>
-                  {d.lastDeliveredAt ? `Last alert delivered ${new Date(d.lastDeliveredAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "No alert delivered yet"}
-                </p>
-              </div>
+      <ul className={`${ui.card} ${ui.list}`}>
+        {list.length === 0 && (
+          <li>
+            <p className={`${ui.row} ${ui.muted}`}>No device gets notifications yet. Every alert still shows on the Alerts screen.</p>
+          </li>
+        )}
+        {list.map((d) => (
+          <li key={d.id}>
+            <div className={ui.row}>
+              <span className={ui.rowMain}>
+                <span className={`${ui.rowTitle} ${ui.clip}`}>{d.label ?? "A device"}</span>
+                <span className={ui.rowSub}>
+                  {d.lastDeliveredAt ? `Last alert ${new Date(d.lastDeliveredAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Karachi" })}` : "No alert delivered yet"}
+                </span>
+              </span>
               <button type="button" className={`${ui.btn} ${ui.small}`} onClick={() => remove(d.id)}>
                 Remove
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+          </li>
+        ))}
+        {pushAvailable && (
+          <li>
+            <Link href="/setup" className={ui.row}>
+              <span className={`${ui.rowMain} ${styles.linkText}`}>Turn on alerts on this device</span>
+            </Link>
+          </li>
+        )}
+      </ul>
       {error && (
         <p className={ui.error} role="alert">
           {error}
-        </p>
-      )}
-      {pushAvailable && (
-        <p className={styles.after}>
-          <Link href="/setup" className={ui.link}>
-            Turn on alerts on this device
-          </Link>
         </p>
       )}
     </>
@@ -123,7 +76,7 @@ export function SignOutButton() {
   return (
     <button
       type="button"
-      className={ui.btn}
+      className={`${ui.btn} ${styles.leaveBtn}`}
       disabled={busy}
       onClick={async () => {
         setBusy(true);
@@ -132,7 +85,7 @@ export function SignOutButton() {
         router.refresh();
       }}
     >
-      Sign out
+      {busy ? "Signing out" : "Sign out"}
     </button>
   );
 }
@@ -150,7 +103,7 @@ export function DeleteData() {
 
   if (!open) {
     return (
-      <button type="button" className={`${ui.btn} ${ui.danger}`} onClick={() => setOpen(true)}>
+      <button type="button" className={`${ui.btn} ${ui.danger} ${styles.leaveBtn}`} onClick={() => setOpen(true)}>
         Delete my data
       </button>
     );
@@ -182,7 +135,7 @@ export function DeleteData() {
       </p>
       <div className={ui.field}>
         <label htmlFor={id} className={ui.fieldLabel}>
-          Type <span className={styles.phrase}>{PHRASE}</span> to confirm
+          Type <strong className={styles.phrase}>{PHRASE}</strong> to confirm
         </label>
         <input id={id} className={ui.input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
       </div>
@@ -191,11 +144,11 @@ export function DeleteData() {
           {error}
         </p>
       )}
-      <div className={styles.row}>
+      <div className={styles.formRow}>
         <button type="submit" className={`${ui.btn} ${ui.dangerSolid}`} disabled={!ready || busy}>
           {busy ? "Deleting" : "Delete my data"}
         </button>
-        <button type="button" className={ui.link} onClick={() => setOpen(false)}>
+        <button type="button" className={ui.btn} onClick={() => setOpen(false)}>
           Keep my account
         </button>
       </div>

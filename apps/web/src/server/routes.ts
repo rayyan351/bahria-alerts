@@ -2,6 +2,7 @@ import { z } from "zod";
 import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
 import { getAttendance } from "./attendance.js";
+import { getCourse, getCourses } from "./courses.js";
 import { getToday } from "./today.js";
 import { createWidgetKey, removeWidgetKey, requireWidgetKey, revokeOwnWidgetKey, saveWidgetPushToken, widgetToday } from "./widget.js";
 import type { WebDeps } from "./deps.js";
@@ -86,6 +87,20 @@ export const updateCourse = route(
   },
   { write: true },
 );
+
+/** GET /api/courses: the student's courses, with open assignments and what's new. */
+export const listCourses = route(async (req, deps) => {
+  const s = await requireSession(deps, req);
+  return json({ courses: await getCourses(deps, s.userId) });
+});
+
+/** GET /api/courses/:courseId: one of the student's courses: assignments, lecture notes, quizzes. */
+export const course = route(async (req, deps, params) => {
+  const s = await requireSession(deps, req);
+  const courseId = z.uuid().safeParse(params.courseId);
+  if (!courseId.success) throw new HttpError(404, "NO_COURSE", "That course isn't one of yours.");
+  return json(await getCourse(deps, s.userId, courseId.data));
+});
 
 /** POST /api/push: turn on alerts on this device. */
 export const subscribe = route(

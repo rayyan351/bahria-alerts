@@ -1,6 +1,6 @@
 "use client";
 
-import { describeEvent } from "@bahria-alerts/core";
+import { describeEvent, type AlertTone } from "@bahria-alerts/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Glyph } from "../../../components/Glyph";
@@ -10,10 +10,12 @@ import { clockLabel, dayLabel, pktDay } from "../../../lib/time";
 import type { Alert, AlertAction } from "../../../server/alerts";
 import styles from "./alerts.module.css";
 
+const WELL: Record<AlertTone, string | undefined> = { urgent: ui.wellBad, bad: ui.wellBad, good: ui.wellGood, news: undefined };
+
 /**
- * The alerts, newest first, grouped by Karachi day, written on the copy's ruled lines.
- * Worded by the same code as the notifications. `now` is fixed at page load so the server and
- * browser render the same words. `focus` is the alert a notification was tapped for.
+ * The alerts, newest first, grouped by Karachi day. Each shows two lines; a tap opens the details
+ * and the next step. Worded by the same code as the notifications. `now` is fixed at page load so
+ * the server and browser render the same words. `focus` is the alert a notification was tapped for.
  */
 export function AlertList({ initial, next, now, focus }: { initial: Alert[]; next: string | null; now: number; focus: string | null }) {
   const [alerts, setAlerts] = useState(initial);
@@ -58,47 +60,48 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
   }
 
   return (
-    <div className={styles.list}>
+    <>
       {days.map((day) => (
-        <section key={day.key} className={styles.day} aria-label={day.label}>
-          <h2 className={`hand ${styles.dayLabel}`}>{day.label}</h2>
-          <ol className={styles.items}>
-            {day.items.map((a, i) => {
+        <section key={day.key} className={ui.section} aria-label={day.label}>
+          <h2 className={ui.sectionTitle}>{day.label}</h2>
+          <ol className={`${ui.card} ${ui.list}`}>
+            {day.items.map((a) => {
               const line = describeEvent({ kind: a.kind, payload: { ...a.payload, courseTitle: a.payload.courseTitle ?? a.course } }, { now: at, attendanceWarnBelow: 75 });
               const isFocus = a.id === focus;
-              return (
-                <li
-                  key={a.id}
-                  id={`alert-${a.id}`}
-                  ref={isFocus ? focused : undefined}
-                  className={`${styles.item} ${styles[line.tone]} ${isFocus ? styles.focus : ""}`}
-                  style={{ ["--i" as string]: Math.min(i, 8) }}
-                >
-                  {line.tone === "urgent" && (
-                    <span className={`hand ${styles.mark}`} aria-hidden="true">
-                      !
-                    </span>
-                  )}
-                  <span className={styles.glyph}>
+              const hasMore = Boolean(line.detail || a.action);
+              const summary = (
+                <>
+                  <span className={`${ui.well} ${WELL[line.tone] ?? ""}`}>
                     <Glyph name={line.glyph} size={20} />
                   </span>
-                  <div className={styles.body}>
-                    <p className={styles.meta}>
-                      <span className={styles.label}>{line.label}</span>
+                  <span className={ui.rowMain}>
+                    <span className={styles.top}>
+                      <span className={`${ui.rowTitle} ${line.tone === "urgent" ? styles.urgent : ""}`}>{line.label}</span>
+                      {a.submitted && <span className={`${ui.pill} ${ui.pillGood} ${styles.done}`}>Submitted ✓</span>}
                       <time className={styles.time} dateTime={a.createdAt}>
                         {clockLabel(new Date(a.createdAt))}
                       </time>
-                    </p>
-                    {line.course && <p className={styles.course}>{line.course}</p>}
-                    <p className={styles.headline}>{line.headline}</p>
-                    {line.detail && <p className={styles.detail}>{line.detail}</p>}
-                    {(a.action || a.submitted) && (
-                      <div className={styles.actions}>
-                        {a.submitted && <span className={`hand ${styles.stamp}`}>Submitted ✓</span>}
+                    </span>
+                    <span className={`${ui.rowSub} ${styles.sub}`}>
+                      {line.course ? `${line.course}: ` : ""}
+                      <span className={styles.headline}>{line.headline}</span>
+                    </span>
+                  </span>
+                </>
+              );
+              return (
+                <li key={a.id} id={`alert-${a.id}`} ref={isFocus ? focused : undefined} className={isFocus ? styles.focus : undefined}>
+                  {hasMore ? (
+                    <details className={styles.alert} open={isFocus || undefined}>
+                      <summary className={`${ui.row} ${styles.summary}`}>{summary}</summary>
+                      <div className={styles.more}>
+                        {line.detail && <p>{line.detail}</p>}
                         {a.action && <ActionButton action={a.action} />}
                       </div>
-                    )}
-                  </div>
+                    </details>
+                  ) : (
+                    <div className={`${ui.row} ${styles.summary}`}>{summary}</div>
+                  )}
                 </li>
               );
             })}
@@ -111,8 +114,8 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
           {error}
         </p>
       )}
-      {cursor && (
-        <div className={styles.more}>
+      {cursor ? (
+        <div className={styles.older}>
           <button type="button" className={ui.btn} onClick={more} disabled={busy}>
             {busy ? (
               <>
@@ -123,15 +126,16 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
             )}
           </button>
         </div>
+      ) : (
+        alerts.length > 0 && <p className={`${ui.footnote} ${styles.end}`}>That&apos;s everything from the last 30 days.</p>
       )}
-      {!cursor && alerts.length > 0 && <p className={`hand ${styles.end}`}>That&apos;s everything from the last 30 days.</p>}
-    </div>
+    </>
   );
 }
 
 /** One clear thing to do. The CMS opens in a new tab, so the alerts stay where they were. */
 function ActionButton({ action }: { action: AlertAction }) {
-  const cls = `${ui.btn} ${ui.small} ${action.primary ? ui.primary : ""} ${styles.action}`;
+  const cls = `${ui.btn} ${ui.small} ${action.primary ? ui.primary : ""}`;
   if (!action.external) {
     return (
       <Link href={action.href} className={cls}>
@@ -142,7 +146,7 @@ function ActionButton({ action }: { action: AlertAction }) {
   return (
     <a href={action.href} className={cls} target="_blank" rel="noopener noreferrer">
       {action.label}
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
         <path d="M14 4h6v6" />
         <path d="M20 4 11 13" />
         <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
