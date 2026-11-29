@@ -1,4 +1,4 @@
-/* The signed-in shell: a frosted bar on top, a centred page, and on phones a floating frosted tab bar. */
+/* The signed-in shell: a phone-width column and a floating frosted tab bar. */
 
 .skip {
   position: fixed;
@@ -6,10 +6,10 @@
   left: 8px;
   z-index: 50;
   padding: 10px 16px;
-  border-radius: 12px;
-  background: var(--brand);
-  color: var(--on-brand);
-  font-weight: 650;
+  border-radius: 999px;
+  background: var(--black);
+  color: #ffffff;
+  font-weight: 600;
   text-decoration: none;
   transform: translateY(-160%);
   transition: transform 200ms var(--out);
@@ -19,214 +19,95 @@
   transform: none;
 }
 
-/* ---------- Glass: used here and on the tab bar only ---------- */
-
-.bar,
-.tabs {
-  background: var(--glass-solid);
-  border: 1px solid var(--glass-border);
-}
-
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .bar,
-  .tabs {
-    background: var(--glass);
-    -webkit-backdrop-filter: saturate(170%) blur(18px);
-    backdrop-filter: saturate(170%) blur(18px);
-  }
-}
-
-/* ---------- Top bar ---------- */
-
-.bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-width: 0 0 1px;
-  border-bottom-color: var(--hairline);
-  padding-top: env(safe-area-inset-top);
-}
-
-.barInner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: 1080px;
-  min-height: var(--bar-h);
-  margin: 0 auto;
-  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
-}
-
-.gear {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-left: auto;
-  margin-right: -8px;
-  border-radius: 12px;
-  color: var(--text-2);
-  transition:
-    background-color 160ms,
-    color 160ms,
-    transform 300ms var(--spring);
-}
-
-.gear:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.gear:hover svg {
-  transform: rotate(30deg);
-}
-
-.gear svg {
-  transition: transform 400ms var(--spring);
-}
-
-.gear[aria-current="page"] {
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-
-/* ---------- The page ---------- */
-
 .main {
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: 16px max(var(--gutter), env(safe-area-inset-right)) calc(var(--tabs-h) + 40px + env(safe-area-inset-bottom))
+  padding: calc(16px + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom))
     max(var(--gutter), env(safe-area-inset-left));
 }
 
-/* Each new page settles in: a short fade and lift, answering the tap that opened it. */
 .page {
-  animation: settle 300ms var(--out) both;
+  animation: settle 0.5s var(--rise) both;
 }
 
 @keyframes settle {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px);
   }
 }
 
-/* ---------- Links in the bar (big screens) ---------- */
-
-.nav {
-  display: none;
-}
-
-.navLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: 12px;
-  color: var(--text-2);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    background-color 160ms,
-    color 160ms;
-}
-
-.navLink:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.navLink[aria-current="page"] {
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-
-.navLink .tabIcon {
-  display: grid;
-}
-
-/* ---------- Tab bar (phones) ---------- */
+/* ---------- Tab bar ---------- */
 
 .tabs {
   position: fixed;
   z-index: 20;
-  left: max(12px, env(safe-area-inset-left));
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left), calc(50% - var(--page-max) / 2 + 16px));
+  right: max(16px, env(safe-area-inset-right), calc(50% - var(--page-max) / 2 + 16px));
+  bottom: max(22px, env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  height: var(--tabs-h);
+  gap: 4px;
+  height: 68px;
   padding: 6px;
-  border-radius: 24px;
+  border-radius: 34px;
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .tabs {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
 }
 
 .tab {
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 2px;
-  border-radius: 18px;
-  color: var(--text-3);
+  gap: 3px;
+  border-radius: 28px;
+  color: var(--text-2);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
-  transition: color 160ms;
-}
-
-.tab .tabIcon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 30px;
-  border-radius: 999px;
   transition:
-    background-color 200ms,
-    transform 260ms var(--spring);
+    background-color 220ms var(--out),
+    color 220ms,
+    transform 160ms var(--out);
 }
 
-.tab:active .tabIcon {
-  transform: scale(0.9);
-}
-
-.tabLabel {
-  font-size: 0.75rem;
-  font-weight: 650;
-  line-height: 1;
+.tab:active {
+  transform: scale(0.97);
 }
 
 .tab[aria-current="page"] {
-  color: var(--brand);
+  background: var(--black);
+  color: #ffffff;
 }
 
-.tab[aria-current="page"] .tabIcon {
-  background: var(--brand-soft);
+.tabIcon {
+  position: relative;
+  display: grid;
 }
 
-@media (max-width: 359px) {
-  .tabLabel {
-    font-size: 0.6875rem;
-    letter-spacing: -0.01em;
-  }
-  .tab .tabIcon {
-    width: 44px;
-  }
+.tabLabel {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
 
-@media (min-width: 760px) {
-  .nav {
-    display: flex;
-    gap: 4px;
-    margin-left: 24px;
-  }
-  .tabs {
-    display: none;
-  }
-  .main {
-    padding-top: 32px;
-    padding-bottom: 64px;
-  }
+.dot {
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 2px #ffffff;
 }
 
 /* ---------- Loading: the page's shape, shimmering ---------- */
@@ -241,25 +122,24 @@
 .skLine,
 .skCard {
   display: block;
-  border-radius: 10px;
-  background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 50%, var(--surface-3) 100%) 0 0 / 200% 100%;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #ebebe7 0%, #f6f6f3 50%, #ebebe7 100%) 0 0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
 
 .skTitle {
   width: 48%;
-  height: 34px;
+  height: 40px;
 }
 
 .skLine {
-  width: 70%;
-  height: 16px;
-  margin-bottom: 8px;
+  width: 60%;
+  height: 14px;
 }
 
 .skCard {
   height: 220px;
-  border-radius: var(--radius-l);
+  border-radius: 30px;
 }
 
 @keyframes shimmer {

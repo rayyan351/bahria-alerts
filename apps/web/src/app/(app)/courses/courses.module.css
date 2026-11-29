@@ -1,100 +1,91 @@
-/* Courses: the list, and one course with its alerts switch and three tabs. */
+/* Courses: the list, and one course. */
 
-.center {
-  text-align: center;
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
 }
 
 .back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 40px;
-  margin-left: -6px;
-  padding: 0 10px 0 2px;
-  border-radius: 10px;
-  color: var(--brand);
-  font-weight: 650;
-  font-size: 0.9375rem;
-  text-decoration: none;
-}
-
-.back svg {
-  color: currentColor;
-}
-
-.back:hover {
-  background: var(--brand-soft);
-}
-
-.courseTitle {
-  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem);
-}
-
-.mute {
-  margin-bottom: 20px;
-}
-
-/* A segmented control: three choices in one rounded track. */
-.tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin-bottom: 14px;
-  padding: 4px;
-  border-radius: 14px;
-  background: var(--surface-3);
-}
-
-.tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 11px;
-  background: none;
-  color: var(--text-2);
-  font-size: 0.875rem;
-  font-weight: 650;
-  cursor: pointer;
-  transition:
-    background-color 200ms,
-    color 200ms,
-    box-shadow 200ms;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.tab[aria-selected="true"] {
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   background: var(--surface);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-1);
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(16, 24, 64, 0.12);
+  transition: transform 160ms var(--out);
 }
 
-.count {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--hairline);
-  color: var(--text-2);
-  font-size: 0.75rem;
+.back:active {
+  transform: scale(0.97);
 }
 
-@media (max-width: 359px) {
-  .count {
-    display: none;
-  }
+.head {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0 20px;
 }
 
-.panel {
-  animation: fade 240ms var(--out);
+.title {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+
+.attendance {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px;
+}
+
+.ring {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  transform: rotate(-90deg);
+}
+
+.ringTrack,
+.ringValue {
+  fill: none;
+  stroke-width: 10;
+}
+
+.ringTrack {
+  stroke: var(--tile);
+}
+
+.ringValue {
+  stroke: url(#ring-grad);
+  stroke-linecap: round;
+  stroke-dashoffset: var(--off);
+  animation: ring 1.1s var(--rise) both;
+}
+
+.ringText {
+  transform: rotate(90deg);
+  transform-origin: 52px 52px;
+  fill: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.attText {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
 }
 
 .none {
-  padding: 20px;
+  padding: 18px;
   color: var(--text-2);
-  font-size: 0.9375rem;
   text-align: center;
 }
 
@@ -104,28 +95,12 @@
   gap: 8px;
 }
 
-.week {
-  flex: none;
-  display: grid;
-  justify-items: center;
-  width: 48px;
-  padding: 6px 0;
-  border-radius: 12px;
-  background: var(--surface-2);
-  font-weight: 750;
-  font-size: 1.0625rem;
-  line-height: 1.1;
+.center {
+  text-align: center;
 }
 
-.weekLabel {
-  color: var(--text-3);
-  font-size: 0.6875rem;
-  font-weight: 650;
-}
-
-@keyframes fade {
+@keyframes ring {
   from {
-    opacity: 0;
-    transform: translateY(4px);
+    stroke-dashoffset: var(--full);
   }
 }

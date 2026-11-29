@@ -27,32 +27,33 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const [status, page] = await Promise.all([getAccountStatus(deps, session.userId), listAlerts(deps, session.userId)]);
   const round = nextRound(now);
 
+  const checked = status.lastCheckedAt
+    ? `Checked ${ago(new Date(status.lastCheckedAt), now)} · next check ${whenLabel(round, now)}`
+    : `Your first check runs ${whenLabel(round, now)}`;
+
   return (
     <>
-      <header className={ui.pageHead}>
-        <h1 className={ui.pageTitle}>Alerts</h1>
-        <p className={ui.pageSub}>
-          {status.lastCheckedAt
-            ? `Checked ${ago(new Date(status.lastCheckedAt), now)}. Next check ${whenLabel(round, now)}.`
-            : `Your first check runs ${whenLabel(round, now)}.`}
-        </p>
-      </header>
-
       <AccountNotices status={status} what="Your attendance, results and reminders are" />
       <DevicePrompt />
 
       {page.alerts.length > 0 ? (
-        <AlertList initial={page.alerts} next={page.next} now={now.getTime()} focus={focus} />
+        <AlertList initial={page.alerts} next={page.next} now={now.getTime()} focus={focus} checked={checked} />
       ) : (
-        <div className={`${ui.card} ${ui.empty}`}>
-          <div className={ui.emptyArt} aria-hidden="true">
-            <Chowkidar />
+        <>
+          <header className={ui.pageHead}>
+            <h1 className={ui.pageTitle}>Alerts</h1>
+          </header>
+          <div className={`${ui.card} ${ui.empty}`}>
+            <div className={ui.emptyArt} aria-hidden="true">
+              <Chowkidar />
+            </div>
+            <p className={ui.emptyTitle}>All quiet on the LMS</p>
+            <p className={ui.emptyText}>
+              Nothing has changed in your courses {status.lastCheckedAt ? "in the last 30 days" : "yet"}. When a teacher posts something, it shows up here and on your phone.
+            </p>
           </div>
-          <p className={ui.emptyTitle}>All quiet on the LMS</p>
-          <p className={ui.emptyText}>
-            Nothing has changed in your courses {status.lastCheckedAt ? "in the last 30 days" : "yet"}. When a teacher posts something, it shows up here and on your phone.
-          </p>
-        </div>
+          <p className={ui.footnote}>{checked}</p>
+        </>
       )}
     </>
   );

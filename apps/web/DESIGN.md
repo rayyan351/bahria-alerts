@@ -1,5 +1,12 @@
 # Bahria Alerts design
 
+> **30 Nov 2026: light, phone-first refresh.** DM Sans, a 440 px column (centred on desktop), white
+> 24 px cards on `#f4f4f1` with two soft washes and grain, a floating frosted tab bar (black active
+> pill, unread dot on Alerts; "read" is kept in the browser, `lib/seen.ts`), a violet "Next class"
+> hero, lemon `#eef27a` for hours-left chips, one attendance tone rule (`lib/tone.ts`: red under 75%
+> or 2 h left or less, amber 3 h or less, else accent). Settings opens from the avatar on Today.
+> All tokens are in `src/app/globals.css`. The sections below describe the previous pass where they differ.
+
 ## Direction: calm, with glass accents (25 Nov 2026)
 
 Chosen by the owner after a classmate found the first design ("the Chowkidar on an exercise copy")

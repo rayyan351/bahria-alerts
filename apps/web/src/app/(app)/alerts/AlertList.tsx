@@ -7,30 +7,56 @@ import { Glyph } from "../../../components/Glyph";
 import ui from "../../../components/ui.module.css";
 import { api, ApiError } from "../../../lib/api";
 import { clockLabel, dayLabel, pktDay } from "../../../lib/time";
+import { markSeen, seenAt, SEEN_EVENT } from "../../../lib/seen";
 import type { Alert, AlertAction } from "../../../server/alerts";
 import styles from "./alerts.module.css";
 
 const WELL: Record<AlertTone, string | undefined> = { urgent: ui.wellBad, bad: ui.wellBad, good: ui.wellGood, news: undefined };
 
+type Filter = "all" | "assignments" | "attendance";
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "assignments", label: "Assignments" },
+  { key: "attendance", label: "Attendance" },
+];
+
+const isAssignment = (a: Alert) => a.payload.itemType === "assignment" || a.kind === "reminder_24h" || a.kind === "reminder_3h";
+const matches = (a: Alert, f: Filter) => f === "all" || (f === "attendance" ? a.kind === "attendance_marked" : isAssignment(a));
+
+/** Today, Yesterday, This week, then the date. */
+function groupLabel(d: Date, now: Date): string {
+  const diff = pktDay(now) - pktDay(d);
+  if (diff <= 1) return dayLabel(d, now);
+  if (diff < 7) return "This week";
+  return dayLabel(d, now);
+}
+
 /**
- * The alerts, newest first, grouped by Karachi day. Each shows two lines; a tap opens the details
- * and the next step. Worded by the same code as the notifications. `now` is fixed at page load so
- * the server and browser render the same words. `focus` is the alert a notification was tapped for.
+ * The alerts, newest first, in groups. "Read" is kept in this browser only (lib/seen). Worded by
+ * the same code as the notifications; `now` is fixed at page load so server and browser agree.
  */
-export function AlertList({ initial, next, now, focus }: { initial: Alert[]; next: string | null; now: number; focus: string | null }) {
+export function AlertList({ initial, next, now, focus, checked }: { initial: Alert[]; next: string | null; now: number; focus: string | null; checked: string }) {
   const [alerts, setAlerts] = useState(initial);
   const [cursor, setCursor] = useState(next);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [seen, setSeen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const focused = useRef<HTMLLIElement>(null);
   const at = new Date(now);
 
-  // Opened from a notification: bring that alert into view, then tidy the address so a refresh doesn't repeat it.
+  useEffect(() => {
+    const read = () => setSeen(seenAt());
+    read();
+    window.addEventListener(SEEN_EVENT, read);
+    return () => window.removeEventListener(SEEN_EVENT, read);
+  }, []);
+
+  // Opened from a notification: bring that alert into view, then tidy the address.
   useEffect(() => {
     if (!focus) return;
     window.history.replaceState(window.history.state, "", "/alerts");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Wait a moment: fonts can still move things just after the first paint.
     const t = window.setTimeout(() => focused.current?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }), 180);
     return () => window.clearTimeout(t);
   }, [focus]);
@@ -50,61 +76,46 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
     }
   }
 
-  const days: { key: number; label: string; items: Alert[] }[] = [];
-  for (const a of alerts) {
-    const d = new Date(a.createdAt);
-    const key = pktDay(d);
-    const last = days[days.length - 1];
-    if (last?.key === key) last.items.push(a);
-    else days.push({ key, label: dayLabel(d, at), items: [a] });
+  const isUnread = (a: Alert) => seen !== null && Date.parse(a.createdAt) > seen;
+  const unread = alerts.filter(isUnread).length;
+  const shown = alerts.filter((a) => matches(a, filter));
+  const groups: { label: string; items: Alert[] }[] = [];
+  for (const a of shown) {
+    const label = groupLabel(new Date(a.createdAt), at);
+    const last = groups[groups.length - 1];
+    if (last?.label === label) last.items.push(a);
+    else groups.push({ label, items: [a] });
   }
 
   return (
     <>
-      {days.map((day) => (
-        <section key={day.key} className={ui.section} aria-label={day.label}>
-          <h2 className={ui.sectionTitle}>{day.label}</h2>
-          <ol className={`${ui.card} ${ui.list}`}>
-            {day.items.map((a) => {
-              const line = describeEvent({ kind: a.kind, payload: { ...a.payload, courseTitle: a.payload.courseTitle ?? a.course } }, { now: at, attendanceWarnBelow: 75 });
-              const isFocus = a.id === focus;
-              const hasMore = Boolean(line.detail || a.action);
-              const summary = (
-                <>
-                  <span className={`${ui.well} ${WELL[line.tone] ?? ""}`}>
-                    <Glyph name={line.glyph} size={20} />
-                  </span>
-                  <span className={ui.rowMain}>
-                    <span className={styles.top}>
-                      <span className={`${ui.rowTitle} ${line.tone === "urgent" ? styles.urgent : ""}`}>{line.label}</span>
-                      {a.submitted && <span className={`${ui.pill} ${ui.pillGood} ${styles.done}`}>Submitted ✓</span>}
-                      <time className={styles.time} dateTime={a.createdAt}>
-                        {clockLabel(new Date(a.createdAt))}
-                      </time>
-                    </span>
-                    <span className={`${ui.rowSub} ${styles.sub}`}>
-                      {line.course ? `${line.course}: ` : ""}
-                      <span className={styles.headline}>{line.headline}</span>
-                    </span>
-                  </span>
-                </>
-              );
-              return (
-                <li key={a.id} id={`alert-${a.id}`} ref={isFocus ? focused : undefined} className={isFocus ? styles.focus : undefined}>
-                  {hasMore ? (
-                    <details className={styles.alert} open={isFocus || undefined}>
-                      <summary className={`${ui.row} ${styles.summary}`}>{summary}</summary>
-                      <div className={styles.more}>
-                        {line.detail && <p>{line.detail}</p>}
-                        {a.action && <ActionButton action={a.action} />}
-                      </div>
-                    </details>
-                  ) : (
-                    <div className={`${ui.row} ${styles.summary}`}>{summary}</div>
-                  )}
-                </li>
-              );
-            })}
+      <header className={`${styles.head} rise`}>
+        <div>
+          <p className={styles.unread}>{seen === null ? " " : unread === 0 ? "All caught up" : `${unread} unread`}</p>
+          <h1 className={ui.pageTitle}>Alerts</h1>
+        </div>
+        <button type="button" className={`${ui.btn} ${ui.small}`} onClick={() => markSeen()} disabled={unread === 0}>
+          Mark read
+        </button>
+      </header>
+
+      <div className={`${ui.segments} ${styles.segments} rise`} style={{ ["--i" as string]: 1 }} role="tablist" aria-label="Show">
+        {FILTERS.map((f) => (
+          <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} className={ui.segment} onClick={() => setFilter(f.key)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {groups.length === 0 && <p className={`${ui.card} ${styles.none}`}>Nothing here in the last 30 days.</p>}
+
+      {groups.map((g, gi) => (
+        <section key={`${g.label}-${gi}`} className={`${ui.section} ${styles.group} rise`} style={{ ["--i" as string]: Math.min(gi + 2, 6) }} aria-label={g.label}>
+          <h2 className={ui.sectionTitle}>{g.label}</h2>
+          <ol className={`${ui.card} ${ui.list} ${ui.indent}`}>
+            {g.items.map((a) => (
+              <Row key={a.id} a={a} at={at} unread={isUnread(a)} isFocus={a.id === focus} focusRef={a.id === focus ? focused : undefined} />
+            ))}
           </ol>
         </section>
       ))}
@@ -114,7 +125,7 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
           {error}
         </p>
       )}
-      {cursor ? (
+      {cursor && (
         <div className={styles.older}>
           <button type="button" className={ui.btn} onClick={more} disabled={busy}>
             {busy ? (
@@ -126,16 +137,55 @@ export function AlertList({ initial, next, now, focus }: { initial: Alert[]; nex
             )}
           </button>
         </div>
-      ) : (
-        alerts.length > 0 && <p className={`${ui.footnote} ${styles.end}`}>That&apos;s everything from the last 30 days.</p>
       )}
+      <p className={ui.footnote}>{checked}</p>
     </>
   );
 }
 
-/** One clear thing to do. The CMS opens in a new tab, so the alerts stay where they were. */
+function Row({ a, at, unread, isFocus, focusRef }: { a: Alert; at: Date; unread: boolean; isFocus: boolean; focusRef: React.Ref<HTMLLIElement> | undefined }) {
+  const line = describeEvent({ kind: a.kind, payload: { ...a.payload, courseTitle: a.payload.courseTitle ?? a.course } }, { now: at, attendanceWarnBelow: 75 });
+  const detail = [line.headline, line.detail].filter(Boolean).join(". ");
+  const action = a.action;
+  const body = (
+    <>
+      {unread && <span className={styles.unreadDot} aria-label="Unread" />}
+      <span className={`${ui.well} ${WELL[line.tone] ?? ""}`}>
+        <Glyph name={line.glyph} size={18} />
+      </span>
+      <span className={ui.rowMain}>
+        <span className={styles.top}>
+          <span className={`${ui.rowTitle} ${line.tone === "urgent" ? styles.urgent : ""}`}>{line.label}</span>
+          <time className={styles.time} dateTime={a.createdAt}>
+            {clockLabel(new Date(a.createdAt))}
+          </time>
+        </span>
+        {line.course && <span className={`${styles.course} ${ui.clip}`}>{line.course}</span>}
+        <span className={`${ui.rowSub} ${ui.clamp2}`}>{detail}</span>
+        {(a.submitted || action?.primary) && (
+          <span className={styles.extras}>
+            {a.submitted && <span className={`${ui.pill} ${ui.pillGood}`}>Submitted ✓</span>}
+            {action?.primary && <ActionButton action={action} />}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return (
+    <li id={`alert-${a.id}`} ref={focusRef} className={isFocus ? styles.focus : undefined}>
+      {action && !action.primary && !action.external ? (
+        <Link href={action.href} className={`${ui.row} ${styles.row}`}>
+          {body}
+        </Link>
+      ) : (
+        <div className={`${ui.row} ${styles.row}`}>{body}</div>
+      )}
+    </li>
+  );
+}
+
 function ActionButton({ action }: { action: AlertAction }) {
-  const cls = `${ui.btn} ${ui.small} ${action.primary ? ui.primary : ""}`;
+  const cls = `${ui.btn} ${ui.small} ${ui.primary}`;
   if (!action.external) {
     return (
       <Link href={action.href} className={cls}>
@@ -146,11 +196,6 @@ function ActionButton({ action }: { action: AlertAction }) {
   return (
     <a href={action.href} className={cls} target="_blank" rel="noopener noreferrer">
       {action.label}
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M14 4h6v6" />
-        <path d="M20 4 11 13" />
-        <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-      </svg>
       <span className="visually-hidden">(opens the CMS)</span>
     </a>
   );

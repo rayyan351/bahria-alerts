@@ -1,6 +1,6 @@
-/* Shared building blocks. One look on every screen: see apps/web/DESIGN.md. */
+/* Shared building blocks. Tokens are in src/app/globals.css. */
 
-/* ---------- Page header: a title and, at most, one quiet line under it ---------- */
+/* ---------- Page header ---------- */
 
 .pageHead {
   display: grid;
@@ -9,16 +9,25 @@
 }
 
 .pageTitle {
-  font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.25rem);
-  line-height: 1.1;
-  font-weight: 800;
-  font-variation-settings: "wdth" 108;
-  letter-spacing: -0.02em;
+  font-size: 40px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.045em;
 }
 
 .pageSub {
   color: var(--text-2);
-  font-size: 0.9375rem;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Small caps label */
+.label {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* ---------- Sections and cards ---------- */
@@ -29,14 +38,15 @@
 
 .sectionTitle {
   margin: 0 4px 10px;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  color: var(--text-2);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .card {
   background: var(--surface);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-l);
   box-shadow: var(--shadow-1);
 }
@@ -45,15 +55,29 @@
   padding: 18px;
 }
 
-/* A list inside a card: rows split by hairlines, the whole row is the target. */
+/* Inset grouped list: rows inside one card; hairlines start past the leading icon or time. */
 .list {
   list-style: none;
   margin: 0;
   padding: 0;
+  --inset: 16px;
 }
 
-.list > li + li {
+.list > li {
+  position: relative;
+}
+
+.list > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--inset);
+  right: 0;
   border-top: 1px solid var(--hairline);
+}
+
+.indent {
+  --inset: 68px;
 }
 
 .row {
@@ -73,18 +97,15 @@ button.row {
   background: none;
   text-align: left;
   cursor: pointer;
-  transition: background-color 160ms;
+  transition:
+    background-color 160ms,
+    transform 160ms;
   -webkit-tap-highlight-color: transparent;
-}
-
-a.row:hover,
-button.row:hover {
-  background: var(--surface-2);
 }
 
 a.row:active,
 button.row:active {
-  background: var(--surface-3);
+  background: var(--surface-2);
 }
 
 .list > li:first-child .row {
@@ -105,13 +126,16 @@ button.row:active {
 }
 
 .rowTitle {
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 .rowSub {
   color: var(--text-2);
-  font-size: 0.875rem;
+  font-size: 14px;
+  font-weight: 500;
   line-height: 1.35;
 }
 
@@ -121,7 +145,6 @@ button.row:active {
   text-overflow: ellipsis;
 }
 
-/* Up to two lines, then an ellipsis: long course names stay readable. */
 .clamp2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -134,16 +157,16 @@ button.row:active {
   flex: none;
   width: 18px;
   height: 18px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
-/* A round icon well, tinted by meaning. */
+/* A tinted icon tile. */
 .well {
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: 12px;
   background: var(--brand-soft);
   color: var(--brand);
@@ -165,24 +188,24 @@ button.row:active {
 }
 
 .wellQuiet {
-  background: var(--surface-3);
+  background: var(--tile);
   color: var(--text-2);
 }
 
-/* ---------- Status pills ---------- */
+/* ---------- Chips ---------- */
 
 .pill {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 26px;
-  padding: 0 10px;
+  padding: 5px 11px;
   border-radius: 999px;
-  background: var(--surface-3);
+  background: var(--tile);
   color: var(--text-2);
-  font-size: 0.8125rem;
-  font-weight: 650;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
@@ -203,17 +226,20 @@ button.row:active {
 
 .pillBrand {
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-strong);
 }
 
-/* "New": a small dot, so the eye finds fresh things without reading. */
+.pillLemon {
+  background: var(--lemon);
+  color: var(--lemon-text);
+}
+
 .newDot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 0 3px var(--brand-soft);
 }
 
 /* ---------- Buttons ---------- */
@@ -223,30 +249,24 @@ button.row:active {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
+  min-height: 46px;
   padding: 0 20px;
   border: 1px solid var(--hairline-strong);
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--surface);
   color: var(--text);
-  font-weight: 650;
-  font-size: 0.9375rem;
+  font-weight: 600;
+  font-size: 15px;
   text-decoration: none;
   cursor: pointer;
   transition:
-    transform 220ms var(--spring),
-    background-color 160ms,
-    box-shadow 160ms;
+    transform 160ms var(--out),
+    background-color 160ms;
   -webkit-tap-highlight-color: transparent;
-}
-
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
 }
 
 .btn:active:not(:disabled) {
   transform: scale(0.97);
-  transition-duration: 80ms;
 }
 
 .btn:disabled {
@@ -256,13 +276,8 @@ button.row:active {
 
 .primary {
   border-color: transparent;
-  background: var(--brand);
-  color: var(--on-brand);
-  box-shadow: 0 6px 18px -8px var(--brand);
-}
-
-.primary:hover:not(:disabled) {
-  background: var(--brand-strong);
+  background: var(--black);
+  color: #ffffff;
 }
 
 .danger {
@@ -276,10 +291,9 @@ button.row:active {
 }
 
 .small {
-  min-height: 38px;
+  min-height: 36px;
   padding: 0 14px;
-  border-radius: 11px;
-  font-size: 0.875rem;
+  font-size: 14px;
 }
 
 .wide {
@@ -290,8 +304,8 @@ button.row:active {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--brand);
-  font-weight: 650;
+  color: var(--link);
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
@@ -301,7 +315,7 @@ button.row:active {
   text-underline-offset: 3px;
 }
 
-/* ---------- Switch (on/off) ---------- */
+/* ---------- Switch ---------- */
 
 .switch {
   flex: none;
@@ -311,7 +325,7 @@ button.row:active {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--surface-3);
+  background: var(--tile);
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
   cursor: pointer;
   transition: background-color 200ms;
@@ -332,12 +346,66 @@ button.row:active {
 }
 
 .switch[aria-checked="true"] {
-  background: var(--good);
+  background: var(--black);
   box-shadow: none;
 }
 
 .switch[aria-checked="true"]::after {
   transform: translateX(20px);
+}
+
+/* ---------- Frosted segmented control ---------- */
+
+.segments {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .segments {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 200ms,
+    color 200ms,
+    box-shadow 200ms,
+    transform 160ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.segment:active {
+  transform: scale(0.97);
+}
+
+.segment[aria-selected="true"] {
+  background: #ffffff;
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(17, 17, 20, 0.12);
 }
 
 /* ---------- Fields ---------- */
@@ -348,14 +416,14 @@ button.row:active {
 }
 
 .fieldLabel {
-  font-size: 0.875rem;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-2);
 }
 
 .fieldHint {
-  font-size: 0.8125rem;
-  color: var(--text-3);
+  font-size: 13px;
+  color: var(--text-2);
 }
 
 .input {
@@ -363,17 +431,18 @@ button.row:active {
   min-height: 52px;
   padding: 12px 14px;
   border: 1px solid var(--hairline-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--surface);
   color: var(--text);
-  font-size: 1.0625rem;
+  font-size: 16px;
   transition:
     border-color 160ms,
     box-shadow 160ms;
 }
 
 .input::placeholder {
-  color: var(--text-3);
+  color: var(--text-2);
+  opacity: 0.7;
 }
 
 .input:focus {
@@ -390,7 +459,7 @@ button.row:active {
   composes: input;
   appearance: none;
   padding-right: 40px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%237a84a2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%2355555f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 16px center;
 }
@@ -406,13 +475,11 @@ button.row:active {
   border-radius: var(--radius-s);
   background: var(--bad-soft);
   color: var(--bad);
-  font-size: 0.9375rem;
-  font-weight: 550;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1.45;
-  animation: shake 420ms var(--out);
 }
 
-/* A banner at the top of a screen: something to know, and at most one thing to do. */
 .banner {
   display: flex;
   flex-wrap: wrap;
@@ -421,9 +488,10 @@ button.row:active {
   margin-bottom: 16px;
   padding: 14px 16px;
   border-radius: var(--radius-m);
-  background: var(--brand-soft);
-  border: 1px solid color-mix(in srgb, var(--brand) 18%, transparent);
-  font-size: 0.9375rem;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-1);
+  font-size: 15px;
   line-height: 1.45;
 }
 
@@ -433,23 +501,23 @@ button.row:active {
 
 .bannerBad {
   background: var(--bad-soft);
-  border-color: color-mix(in srgb, var(--bad) 22%, transparent);
+  color: var(--bad);
 }
 
 .muted {
   color: var(--text-2);
-  font-size: 0.9375rem;
+  font-size: 15px;
   line-height: 1.5;
 }
 
 .footnote {
-  margin: 16px 4px 0;
-  color: var(--text-3);
-  font-size: 0.8125rem;
+  margin: 18px 4px 0;
+  color: var(--text-2);
+  font-size: 13px;
   line-height: 1.5;
+  text-align: center;
 }
 
-/* An empty screen: what it is, and what happens next. */
 .empty {
   display: grid;
   justify-items: center;
@@ -459,19 +527,32 @@ button.row:active {
 }
 
 .emptyArt {
-  width: 112px;
+  width: 104px;
   margin-bottom: 4px;
 }
 
 .emptyTitle {
-  font-size: 1.125rem;
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .emptyText {
-  max-width: 36ch;
+  max-width: 34ch;
   color: var(--text-2);
-  font-size: 0.9375rem;
+  font-size: 15px;
+}
+
+/* Bars grow from nothing. */
+.grow {
+  transform-origin: left;
+  animation: grow 0.9s var(--rise) both;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
 }
 
 .spinner {
@@ -486,17 +567,5 @@ button.row:active {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes shake {
-  20% {
-    transform: translateX(-6px);
-  }
-  45% {
-    transform: translateX(5px);
-  }
-  70% {
-    transform: translateX(-3px);
   }
 }

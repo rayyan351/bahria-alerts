@@ -1,55 +1,59 @@
 "use client";
 
-import { formatHours } from "@bahria-alerts/core";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Chowkidar } from "../../../components/Chowkidar";
 import ui from "../../../components/ui.module.css";
 import { ago, clockLabel } from "../../../lib/time";
+import { attendanceTone, leftLabel, type Tone } from "../../../lib/tone";
+import type { CourseAttendance } from "../../../server/attendance";
 import type { Today, TodayClass } from "../../../server/today";
 import styles from "./today.module.css";
+
+export interface DueItem {
+  courseId: string;
+  course: string;
+  title: string;
+  deadline: string;
+}
 
 const PKT = 5 * 3_600_000;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const dateLabel = (d: Date) => {
-  const l = new Date(d.getTime() + PKT);
+const local = (ms: number) => new Date(ms + PKT);
+const dateLabel = (ms: number) => {
+  const l = local(ms);
   return `${WEEKDAYS[l.getUTCDay()]}, ${l.getUTCDate()} ${MONTHS[l.getUTCMonth()]}`;
 };
-const weekday = (d: Date) => WEEKDAYS[new Date(d.getTime() + PKT).getUTCDay()]!;
 
-/** "in 40 min", "in 2 h 10 min". */
-function until(ms: number): string {
+/** "7 h 18 m", "40 m". */
+function span(ms: number): string {
   const min = Math.max(1, Math.round(ms / 60_000));
-  if (min < 60) return `in ${min} min`;
   const h = Math.floor(min / 60);
-  const m = min % 60;
-  return `in ${h} h${m ? ` ${m} min` : ""}`;
+  return h > 0 ? `${h} h ${min % 60} m` : `${min} m`;
 }
 
 type Phase = "later" | "now" | "done";
 const phaseOf = (c: TodayClass, now: number): Phase => (now < Date.parse(c.start) ? "later" : now < Date.parse(c.end) ? "now" : "done");
+const TONE_CLASS: Record<Tone, string | undefined> = { bad: styles.bad, warn: styles.warn, ok: styles.ok };
 
 /**
- * The day, kept current: "starts in", "on now" and "finished" are worked out every 30 seconds, and
- * the data (new attendance marks) is fetched again whenever the app comes back to the screen and
- * every 5 minutes while it is open.
+ * The day. Phases ("on now", "in 40 m") are worked out every 30 seconds; the data (new attendance
+ * marks) is fetched again whenever the app comes back to the screen and every 5 minutes.
  */
-export function TodayView({ data }: { data: Today }) {
+export function TodayView({ data, attendance, due, enrollment }: { data: Today; attendance: CourseAttendance[]; due: DueItem[]; enrollment: string }) {
   const router = useRouter();
   const [now, setNow] = useState(() => Date.parse(data.now));
 
   useEffect(() => {
     setNow(Date.now());
     const tick = window.setInterval(() => setNow(Date.now()), 30_000);
-    const refresh = window.setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, 5 * 60_000);
+    const refresh = window.setInterval(() => document.visibilityState === "visible" && router.refresh(), 5 * 60_000);
     const onShow = () => {
-      if (document.visibilityState === "visible") {
-        setNow(Date.now());
-        router.refresh();
-      }
+      if (document.visibilityState !== "visible") return;
+      setNow(Date.now());
+      router.refresh();
     };
     document.addEventListener("visibilitychange", onShow);
     return () => {
@@ -59,186 +63,184 @@ export function TodayView({ data }: { data: Today }) {
     };
   }, [router]);
 
-  const at = new Date(now);
-  const nextCheck = data.nextCheckAt && Date.parse(data.nextCheckAt) > now ? new Date(data.nextCheckAt) : null;
+  const byCode = new Map(attendance.map((a) => [a.code, a]));
   const current = data.today.find((c) => phaseOf(c, now) === "now");
-  const upcoming = data.today.find((c) => phaseOf(c, now) === "later");
-  const dayOver = data.today.length > 0 && !current && !upcoming;
+  const upcoming = data.today.find((c) => phaseOf(c, now) === "later") ?? data.next?.classes[0];
+  const nextCheck = data.nextCheckAt && Date.parse(data.nextCheckAt) > now ? new Date(data.nextCheckAt) : null;
+  const initials = enrollment.replace(/\D/g, "").slice(-2) || "Me";
 
   return (
     <>
-      <header className={ui.pageHead}>
-        <h1 className={ui.pageTitle}>Today</h1>
-        <p className={ui.pageSub} suppressHydrationWarning>
-          {dateLabel(at)}
-        </p>
+      <header className={`${styles.head} rise`}>
+        <div>
+          <p className={styles.date} suppressHydrationWarning>
+            {dateLabel(now)}
+          </p>
+          <h1 className={ui.pageTitle}>Today</h1>
+        </div>
+        <Link href="/settings" className={styles.avatar} aria-label="Settings" title="Settings">
+          {initials}
+        </Link>
       </header>
 
       {!data.hasTimetable ? (
-        <div className={`${ui.card} ${ui.empty}`}>
+        <div className={`${ui.card} ${ui.empty} rise`} style={{ ["--i" as string]: 1 }}>
           <div className={ui.emptyArt} aria-hidden="true">
             <Chowkidar />
           </div>
           <p className={ui.emptyTitle}>Your timetable is on its way</p>
-          <p className={ui.emptyText}>
-            Your class times are read from the CMS on your next check{nextCheck ? `, at ${clockLabel(nextCheck)}` : ""}. Your day shows up here after it.
-          </p>
+          <p className={ui.emptyText}>Your class times are read from the CMS on your next check{nextCheck ? `, at ${clockLabel(nextCheck)}` : ""}.</p>
         </div>
       ) : (
         <>
-          {current ? <NowCard c={current} now={now} /> : upcoming ? <NextCard c={upcoming} now={now} /> : null}
+          {(current ?? upcoming) && <Hero c={(current ?? upcoming)!} live={Boolean(current)} now={now} att={byCode.get((current ?? upcoming)!.courseCode ?? "")} />}
 
-          {data.today.length > 0 ? (
-            <section className={ui.section} aria-labelledby="classes">
-              <h2 id="classes" className={ui.sectionTitle}>
-                {dayOver ? "Today's classes are over" : "Classes"}
-              </h2>
-              <ol className={`${ui.card} ${ui.list}`}>
+          <section className={`${ui.section} rise`} style={{ ["--i" as string]: 2 }} aria-labelledby="schedule">
+            <h2 id="schedule" className={ui.sectionTitle}>
+              Schedule
+            </h2>
+            {data.today.length === 0 ? (
+              <p className={`${ui.card} ${styles.none}`}>No classes today.</p>
+            ) : (
+              <ol className={`${ui.card} ${ui.list} ${styles.schedule}`}>
                 {data.today.map((c) => (
-                  <ClassRow key={c.start} c={c} phase={phaseOf(c, now)} now={now} />
+                  <ClassRow key={c.start} c={c} phase={phaseOf(c, now)} att={byCode.get(c.courseCode ?? "")} />
                 ))}
               </ol>
-            </section>
-          ) : (
-            <div className={`${ui.card} ${styles.free}`}>
-              <span className={`${ui.well} ${ui.wellGood}`} aria-hidden="true">
-                <SunIcon />
-              </span>
-              <div>
-                <p className={ui.rowTitle}>No classes today</p>
-                <p className={ui.rowSub}>Enjoy the day off.</p>
-              </div>
-            </div>
-          )}
+            )}
+          </section>
 
-          {data.next && (dayOver || data.today.length === 0) && (
-            <section className={ui.section} aria-labelledby="next-day">
-              <h2 id="next-day" className={ui.sectionTitle}>
-                {data.next.daysAhead === 1 ? "Tomorrow" : weekday(new Date(data.next.date))}
+          {due.length > 0 && (
+            <section className={`${ui.section} rise`} style={{ ["--i" as string]: 3 }} aria-labelledby="due">
+              <h2 id="due" className={ui.sectionTitle}>
+                Due soon
               </h2>
-              <ol className={`${ui.card} ${ui.list}`}>
-                {data.next.classes.map((c) => (
-                  <li key={c.start}>
-                    <div className={ui.row}>
-                      <Time start={new Date(c.start)} end={new Date(c.end)} />
-                      <div className={ui.rowMain}>
-                        <p className={`${ui.rowTitle} ${ui.clamp2}`}>{c.courseTitle}</p>
-                        {c.room && <p className={ui.rowSub}>Room {c.room}</p>}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <ul className={`${ui.card} ${ui.list} ${styles.due}`}>
+                {due.map((d, i) => {
+                  const l = local(Date.parse(d.deadline));
+                  return (
+                    <li key={`${d.courseId}-${d.title}`}>
+                      <Link href={`/courses/${d.courseId}`} className={ui.row}>
+                        <span className={`${styles.dateTile} ${i === 0 ? styles.soonest : ""}`}>
+                          <span className={styles.tileDay}>{l.getUTCDate()}</span>
+                          <span className={styles.tileMonth}>{MONTHS[l.getUTCMonth()]!.slice(0, 3)}</span>
+                        </span>
+                        <span className={ui.rowMain}>
+                          <span className={`${ui.rowTitle} ${ui.clamp2}`}>{d.title}</span>
+                          <span className={`${ui.rowSub} ${ui.clip}`}>
+                            {d.course} · {clockLabel(new Date(d.deadline))}
+                          </span>
+                        </span>
+                        <Chevron />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
           )}
 
-          <p className={ui.footnote} suppressHydrationWarning>
-            {data.checkedAt ? `Attendance checked ${ago(new Date(data.checkedAt), at)}.` : "Your attendance hasn't been checked yet."}
-            {nextCheck && ` Next check at ${clockLabel(nextCheck)}.`}
-          </p>
+          {attendance.length > 0 && (
+            <section className={`${ui.section} rise`} style={{ ["--i" as string]: 4 }} aria-labelledby="watch">
+              <h2 id="watch" className={ui.sectionTitle}>
+                Watch your attendance
+              </h2>
+              <div className={styles.watch}>
+                {attendance.map((a) => {
+                  const tone = attendanceTone(a.percentSoFar, a.leftHours, a.state === "over");
+                  return (
+                    <Link key={a.code} href="/attendance" className={`${ui.card} ${styles.watchCard} ${TONE_CLASS[tone]}`}>
+                      <span className={styles.watchPct}>
+                        {a.percentSoFar ?? "–"}
+                        <small>%</small>
+                      </span>
+                      <span className={`${styles.watchCourse} ${ui.clamp2}`}>{a.title}</span>
+                      <Bar pct={a.percentSoFar} />
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </>
       )}
+
+      <p className={ui.footnote} suppressHydrationWarning>
+        {data.checkedAt ? `Checked ${ago(new Date(data.checkedAt), new Date(now))}` : "Not checked yet"}
+        {nextCheck ? ` · next check ${clockLabel(nextCheck)}` : ""}
+      </p>
     </>
   );
 }
 
-function Time({ start, end }: { start: Date; end: Date }) {
-  return (
-    <div className={styles.time}>
-      <span className={styles.start}>{clockLabel(start)}</span>
-      <span className={styles.end}>{clockLabel(end)}</span>
-    </div>
-  );
-}
-
-/** The class on now: what, where, and how much is left. */
-function NowCard({ c, now }: { c: TodayClass; now: number }) {
+function Hero({ c, live, now, att }: { c: TodayClass; live: boolean; now: number; att: CourseAttendance | undefined }) {
   const start = Date.parse(c.start);
   const end = Date.parse(c.end);
-  const progress = Math.min(1, Math.max(0, (now - start) / (end - start)));
+  const left = att && att.state !== "over" && att.leftHours !== null ? leftLabel(att.leftHours) : att?.state === "over" ? "Over the limit" : null;
   return (
-    <section className={styles.now} aria-label="On now">
-      <p className={styles.nowLabel}>
-        <span className={styles.pulse} aria-hidden="true" />
-        On now
+    <section className={`${styles.hero} rise`} style={{ ["--i" as string]: 1 }} aria-label={live ? "Class on now" : "Next class"}>
+      <div className={styles.heroTop}>
+        <span className={styles.heroPill}>{live ? "On now" : "Next class"}</span>
+        <span className={styles.heroWhen} suppressHydrationWarning>
+          {live ? `ends in ${span(end - now)}` : `in ${span(start - now)}`}
+        </span>
+      </div>
+      <p className={styles.heroCourse}>{c.courseTitle}</p>
+      <p className={styles.heroMeta}>
+        {clockLabel(new Date(start))} – {clockLabel(new Date(end))}
+        {c.room ? ` · ${c.room}` : ""}
       </p>
-      <p className={styles.nowCourse}>{c.courseTitle}</p>
-      <p className={styles.nowMeta} suppressHydrationWarning>
-        {c.room ? `Room ${c.room}. ` : ""}Ends at {clockLabel(new Date(end))}, {until(end - now).replace("in ", "")} left.
-      </p>
-      <span className={styles.bar} role="img" aria-label={`${Math.round(progress * 100)}% of the class done`}>
-        <span style={{ transform: `scaleX(${progress.toFixed(3)})` }} />
-      </span>
+      <hr className={styles.heroRule} />
+      <div className={styles.heroBottom}>
+        <span>Attendance {att?.percentSoFar ?? "–"}%</span>
+        {left && <span className={`${ui.pill} ${ui.pillLemon}`}>{left}</span>}
+      </div>
     </section>
   );
 }
 
-function NextCard({ c, now }: { c: TodayClass; now: number }) {
+function ClassRow({ c, phase, att }: { c: TodayClass; phase: Phase; att: CourseAttendance | undefined }) {
+  const tone = att ? attendanceTone(att.percentSoFar, att.leftHours, att.state === "over") : "ok";
+  const m = c.mark?.state;
+  let chip: { text: string; cls: string | undefined };
+  if (m === "present") chip = { text: "Present ✓", cls: ui.pillGood };
+  else if (m === "absent") chip = { text: "Absent ✗", cls: ui.pillBad };
+  else if (phase === "now") chip = { text: "On now", cls: ui.pillBrand };
+  else if (att?.state === "over") chip = { text: "Over limit", cls: ui.pillBad };
+  else if (att && att.leftHours !== null) chip = { text: leftLabel(att.leftHours), cls: tone === "bad" ? ui.pillBad : tone === "warn" ? ui.pillWarn : undefined };
+  else chip = { text: phase === "done" ? "Not marked" : "Later", cls: undefined };
   return (
-    <section className={`${styles.now} ${styles.next}`} aria-label="Next class">
-      <p className={styles.nowLabel} suppressHydrationWarning>
-        Next class {until(Date.parse(c.start) - now)}
-      </p>
-      <p className={styles.nowCourse}>{c.courseTitle}</p>
-      <p className={styles.nowMeta}>
-        {clockLabel(new Date(c.start))} to {clockLabel(new Date(c.end))}
-        {c.room ? `, room ${c.room}` : ""}
-      </p>
-    </section>
-  );
-}
-
-function ClassRow({ c, phase, now }: { c: TodayClass; phase: Phase; now: number }) {
-  const a = c.allowance;
-  // The allowance only earns a place on Today when it needs attention.
-  const allowance =
-    a && (a.state === "edge" || a.state === "over")
-      ? a.state === "over"
-        ? { text: `${formatHours(a.overByHours ?? 0)} over the absence limit`, cls: styles.over }
-        : { text: `Only ${formatHours(a.leftHours ?? 0)} left to miss`, cls: styles.edge }
-      : null;
-  return (
-    <li className={phase === "done" ? styles.done : undefined}>
+    <li className={phase === "done" ? styles.past : undefined}>
       <div className={ui.row}>
-        <Time start={new Date(c.start)} end={new Date(c.end)} />
-        <div className={ui.rowMain}>
-          <p className={`${ui.rowTitle} ${ui.clamp2}`}>{c.courseTitle}</p>
-          <p className={ui.rowSub}>
-            {c.room ? `Room ${c.room}` : ""}
-            {allowance && (
-              <>
-                {c.room ? <br /> : null}
-                <span className={allowance.cls}>{allowance.text}</span>
-              </>
-            )}
-          </p>
-        </div>
-        <Status c={c} phase={phase} now={now} />
+        <span className={styles.time}>
+          <strong>{clockLabel(new Date(c.start))}</strong>
+          <span>{clockLabel(new Date(c.end))}</span>
+        </span>
+        <span className={`${styles.rule} ${TONE_CLASS[tone]}`} aria-hidden="true" />
+        <span className={ui.rowMain}>
+          <span className={`${ui.rowTitle} ${ui.clamp2}`}>{c.courseTitle}</span>
+          {c.room && <span className={ui.rowSub}>{c.room}</span>}
+        </span>
+        <span className={`${ui.pill} ${chip.cls ?? ""}`}>{chip.text}</span>
       </div>
     </li>
   );
 }
 
-function Status({ c, phase, now }: { c: TodayClass; phase: Phase; now: number }) {
-  const m = c.mark;
-  if (m?.state === "present") return <span className={`${ui.pill} ${ui.pillGood}`}>Present ✓</span>;
-  if (m?.state === "absent") return <span className={`${ui.pill} ${ui.pillBad}`}>Absent ✗</span>;
-  if (m?.state === "mixed") return <span className={ui.pill}>Part present</span>;
-  if (phase === "now") return <span className={`${ui.pill} ${ui.pillBrand}`}>On now</span>;
-  if (phase === "done") return <span className={ui.pill}>Not marked</span>;
-  const soon = Date.parse(c.start) - now < 3 * 3_600_000;
-  return soon ? (
-    <span className={styles.soon} suppressHydrationWarning>
-      {until(Date.parse(c.start) - now)}
+/** A 6 px bar of attendance so far, with a black tick at 75%. */
+export function Bar({ pct }: { pct: number | null }) {
+  return (
+    <span className={styles.bar} role="img" aria-label={pct === null ? "No classes counted yet" : `${pct}% attended`}>
+      <span className={`${styles.fill} ${ui.grow}`} style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} />
+      <span className={styles.tick} />
     </span>
-  ) : null;
+  );
 }
 
-function SunIcon() {
+function Chevron() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="4.5" />
-      <path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" />
+    <svg className={ui.chevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m9 5 7 7-7 7" />
     </svg>
   );
 }
