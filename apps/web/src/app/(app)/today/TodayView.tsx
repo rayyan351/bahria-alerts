@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Chowkidar } from "../../../components/Chowkidar";
+import { BellMark } from "../../../components/BellMark";
 import ui from "../../../components/ui.module.css";
 import { ago, clockLabel } from "../../../lib/time";
 import { attendanceTone, leftLabel, type Tone } from "../../../lib/tone";
@@ -86,7 +86,7 @@ export function TodayView({ data, attendance, due, enrollment }: { data: Today; 
       {!data.hasTimetable ? (
         <div className={`${ui.card} ${ui.empty} rise`} style={{ ["--i" as string]: 1 }}>
           <div className={ui.emptyArt} aria-hidden="true">
-            <Chowkidar />
+            <BellMark />
           </div>
           <p className={ui.emptyTitle}>Your timetable is on its way</p>
           <p className={ui.emptyText}>Your class times are read from the CMS on your next check{nextCheck ? `, at ${clockLabel(nextCheck)}` : ""}.</p>

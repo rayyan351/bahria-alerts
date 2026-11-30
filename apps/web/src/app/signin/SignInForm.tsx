@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
-import { Chowkidar } from "../../components/Chowkidar";
+import { BellMark } from "../../components/BellMark";
 import ui from "../../components/ui.module.css";
 import { api, ApiError } from "../../lib/api";
 import styles from "./signin.module.css";
@@ -169,7 +169,7 @@ export function SignInForm() {
           {SAYS[mood]}
         </p>
         <div className={`${styles.guard} ${mood === "checking" ? styles.checking : ""} ${mood === "in" ? styles.happy : ""}`}>
-          <Chowkidar eyesClosed={mood === "shy"} whistling={mood === "in"} />
+          <BellMark />
         </div>
       </div>
     </div>

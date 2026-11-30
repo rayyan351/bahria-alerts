@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Chowkidar } from "../../../components/Chowkidar";
+import { BellMark } from "../../../components/BellMark";
 import ui from "../../../components/ui.module.css";
 import { api, ApiError } from "../../../lib/api";
 import { currentSubscription, deviceLabel, isIos, pushState, showWelcome, subscribe, type PushState } from "../../../lib/push-client";
@@ -207,7 +207,7 @@ export function PushSetup({ vapidPublicKey }: { vapidPublicKey: string | null })
           {says[state]}
         </p>
         <div className={styles.guard}>
-          <Chowkidar whistling={state === "on"} />
+          <BellMark />
         </div>
       </div>
     </div>

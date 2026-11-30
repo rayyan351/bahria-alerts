@@ -3,12 +3,11 @@
 Read this first. It is the handoff from the chat where this project was planned and built (14 to 15 Nov 2026).
 The full design lives in the doc "Bahria Alerts — Discovery & Architecture" (in the owner's Claude artifacts).
 
-## The owner
+## Working in this repo
 
-- Muhammad Rayyan, BS Artificial Intelligence student at Bahria University Karachi (3rd semester, BS (AI)-3 (A) Morning), and a full-stack web developer.
-- Works on **Windows, VS Code, PowerShell**. Use `pnpm` (not npm) in this repo. Give PowerShell-friendly commands (`copy`, `\` paths).
-- Busy until about 6 pm. Cares a lot about clean architecture, professional folder structure, testing every failure scenario, and design.
-- Prefers being told plainly when something is a guess or unverified.
+- Use `pnpm` (not npm). Development happens on Windows: give PowerShell-friendly commands (`copy`, `\` paths).
+- Clean architecture and a professional folder structure; test every failure scenario; care about design.
+- Say plainly when something is a guess or unverified.
 
 ## The product
 
@@ -86,8 +85,8 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 
 - ✅ Phase 0: portal-client, verified live (9 courses, 41 assignments, attendance, results).
 - ✅ Phase 1: built, with Neon Postgres and Resend. The first baseline stored 147 items, and the 24 h reminder emails arrived correctly.
-- ✅ **Running 24/7 as a Neon Function** (since 15 Nov 2026) in project `tiny-tooth-70891826` "BahriaAlerts" (org `org-restless-lab-09120267`, region `aws-ap-southeast-1`, branch `main` = `br-misty-mountain-azbxlcnf`). Triggers `checks-day` and `checks-night` are enabled. The first scheduled run (10:30 UTC) logged `Cycle ok`. The fresh DB got a silent baseline (147 items) from the laptop first.
-- The old project `billowing-mouse-28518830` (`aws-ap-southeast-2`) was deleted on 15 Nov 2026, with the owner's OK. Don't run the laptop `pnpm start` loop alongside the function: it would check the portal twice and share the same DB.
+- ✅ **Running 24/7 as a Neon Function** (since 15 Nov 2026) in the production Neon project (branch `main`; IDs are in `.neon`, not in the repo). Triggers `checks-day` and `checks-night` are enabled. The first scheduled run (10:30 UTC) logged `Cycle ok`. The fresh DB got a silent baseline (147 items) from the laptop first.
+- The first Neon project was deleted on 15 Nov 2026. Don't run the laptop `pnpm start` loop alongside the function: it would check the portal twice and share the same DB.
 - A normal check reads 11 pages (attendance, results, 9 assignment pages). Lecture notes, quizzes and announcements are re-read only every 6 h / 24 h, which is why the first baseline read 38.
 - ✅ **Phase 2 step 1 deployed** (15 Nov 2026, 22:13 UTC): per-student accounts in the worker (see below). Migration 0001 is applied to production; a check with the new code ran `Cycle ok` (1 account, 9 courses). Vault key pair `756a39ca6518` is in `apps/worker/.env` (`CREDENTIALS_PRIVATE_KEY` deployed as a function secret; `CREDENTIALS_PUBLIC_KEY` is for the web app).
 
@@ -115,13 +114,13 @@ Private files (never commit): `apps/worker/.env` (CMS login, OWNER_EMAIL, RESEND
 
 1. Rule for schema changes that break old code: `pnpm migrate`, then straight away `neon deploy`, just after a :00/:30 trigger. Test the migration on a Neon branch copy first (`neon branches create --name x --parent main`, point DATABASE_URL at it, `pnpm migrate`, `RESEND_API_KEY= pnpm once`, delete the branch).
 2. ✅ Deployed bundle verified (16 Nov 2026): every scheduled run since the deploys logs `Cycle ok` with `accounts` and `pushSent` in the stats, 0 problems. Pages per check: 9 (assignments), 11 every 2 h (+ attendance, results), more every 6 h (+ lecture notes, quizzes).
-3. ✅ **Web app deployed** (16 Nov 2026) at **https://bahria-alerts.vercel.app**. Migration 0002 is applied to production. Vercel project `bahria-alerts` (`prj_BBpiM4SEoW2JvhF4O2e9QBWWXw8F`, owner `team_4LQF3zDfEek0IWcRbJdILg7K` = the owner's Hobby account), root `apps/web`, Node 24.x, settings in `apps/web/vercel.json`. Production env: `DATABASE_URL` (pooled prod), `CREDENTIALS_PUBLIC_KEY`, `VAPID_PUBLIC_KEY`, `APP_ORIGIN`, all marked sensitive.
+3. ✅ **Web app deployed** (16 Nov 2026) at **https://bahria-alerts.vercel.app**. Migration 0002 is applied to production. Vercel project `bahria-alerts` (Hobby plan; linked in `.vercel/`), root `apps/web`, Node 24.x, settings in `apps/web/vercel.json`. Production env: `DATABASE_URL` (pooled prod), `CREDENTIALS_PUBLIC_KEY`, `VAPID_PUBLIC_KEY`, `APP_ORIGIN`, all marked sensitive.
    - Deploy: `npx vercel@65.16.0 deploy --prod` from the **repo root** (`.vercel/` there links the project; `.vercelignore` keeps env files out of the upload).
    - Region: `"regions"` in `vercel.json` was **ignored** by CLI deploys (functions ran in `iad1`). The project setting `serverlessFunctionRegion: sin1` works on Hobby; check `x-vercel-id` shows `::sin1::`.
    - In Git Bash, `vercel api /v9/...` needs `MSYS_NO_PATHCONV=1`, or the path gets mangled.
    - Checked live: pages, manifest, icons, `sw.js`, `/api/config`, security headers, foreign `Origin` refused, a malformed enrollment never reaches the CMS. **Not yet checked:** a real sign-in and a real push on a phone.
 4. ✅ **UI screens built** (16 Nov 2026) and approved by the owner: "the Chowkidar on an exercise copy" (apps/web/DESIGN.md). Landing, sign-in (he closes his eyes while you type the password), setup (iPhone Home Screen steps, permission, denied, unsupported; a local test notification once on), alerts (grouped by Karachi day, urgent marked in red), settings (course mute, devices, sign out, delete my data), PWA manifest and icons. Checked at 320 to 1440 px. Not yet tested: a real push subscription on a phone (do it after the first deploy).
-   - Local dev: `apps/web/.env.local` points at the schema-only Neon branch `dev` (`br-dark-waterfall-azr633cd`), never production; `seed:demo` refuses any DB with an owner account.
+   - Local dev: `apps/web/.env.local` points at the schema-only Neon branch `dev`, never production; `seed:demo` refuses any DB with an owner account.
 5. ✅ **Attendance page and alert focus** (16 Nov 2026):
    - **Attendance is judged over the whole semester** (owner's rule): a course may be missed for 25% of its hours over 16 weeks, i.e. 25% x weekly hours x 16 (3 h a week = 48 h, 12 h allowed). The page shows hours left to miss (and whole classes, when all classes are the same length), close-to-limit (a week of classes or less left) and over-limit states. `attendanceOutlook` / `scheduleFromSlots` / `scheduleFromCredits` in core.
    - Weekly hours come from the student's **CMS timetable** (`/Sys/Student/CourseRegistration/TimeTable.aspx`, verified live 16 Nov 2026: JSON in the hidden field `BodyPH_hfCalendarJson`, 96 x 15-minute `timeSlot`s; titles match the attendance page's "Offered Course Title" exactly). The checker reads it at most once a day per student; back-to-back slots count as one class. If it can't be read, the last known hours stay, else credit hours stand in (theory = credits h/week, lab = 3 h per credit; both matched the live timetable). Stored on `attendance_snapshots` (migration 0003).

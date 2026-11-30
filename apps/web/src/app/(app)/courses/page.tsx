@@ -2,7 +2,7 @@ import { formatDeadline } from "@bahria-alerts/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Chowkidar } from "../../../components/Chowkidar";
+import { BellMark } from "../../../components/BellMark";
 import { Glyph } from "../../../components/Glyph";
 import ui from "../../../components/ui.module.css";
 import { nextRound } from "../../../lib/rounds";
@@ -64,7 +64,7 @@ export default async function CoursesPage() {
       ) : (
         <div className={`${ui.card} ${ui.empty}`}>
           <div className={ui.emptyArt} aria-hidden="true">
-            <Chowkidar />
+            <BellMark />
           </div>
           <p className={ui.emptyTitle}>Your courses are on their way</p>
           <p className={ui.emptyText}>They&apos;re found from your own LMS on your first check, {whenLabel(nextRound(now), now)}.</p>

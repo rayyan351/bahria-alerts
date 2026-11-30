@@ -30,7 +30,7 @@ export function nextRound(now: Date): Date {
 
 export const pktHour = (d: Date) => (d.getUTCHours() + 5) % 24;
 
-/** Dark in Karachi: the watchman carries his lantern. */
+/** Dark in Karachi: the landing scene switches to night. */
 export const isNight = (d: Date) => {
   const h = pktHour(d);
   return h >= 19 || h < 6;

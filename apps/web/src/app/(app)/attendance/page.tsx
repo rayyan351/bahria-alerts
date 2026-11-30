@@ -2,7 +2,7 @@ import { formatHours } from "@bahria-alerts/core";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccountNotices } from "../../../components/AccountNotices";
-import { Chowkidar } from "../../../components/Chowkidar";
+import { BellMark } from "../../../components/BellMark";
 import ui from "../../../components/ui.module.css";
 import { nextRound } from "../../../lib/rounds";
 import { ago, whenLabel } from "../../../lib/time";
@@ -87,7 +87,7 @@ export default async function AttendancePage() {
       ) : (
         <div className={`${ui.card} ${ui.empty}`}>
           <div className={ui.emptyArt} aria-hidden="true">
-            <Chowkidar />
+            <BellMark />
           </div>
           <p className={ui.emptyTitle}>No attendance yet</p>
           <p className={ui.emptyText}>

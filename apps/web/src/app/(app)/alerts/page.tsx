@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccountNotices } from "../../../components/AccountNotices";
-import { Chowkidar } from "../../../components/Chowkidar";
+import { BellMark } from "../../../components/BellMark";
 import ui from "../../../components/ui.module.css";
 import { nextRound } from "../../../lib/rounds";
 import { ago, whenLabel } from "../../../lib/time";
@@ -45,7 +45,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
           </header>
           <div className={`${ui.card} ${ui.empty}`}>
             <div className={ui.emptyArt} aria-hidden="true">
-              <Chowkidar />
+              <BellMark />
             </div>
             <p className={ui.emptyTitle}>All quiet on the LMS</p>
             <p className={ui.emptyText}>

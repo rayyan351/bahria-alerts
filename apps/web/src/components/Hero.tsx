@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPkt, isNight, nextRound } from "../lib/rounds";
-import { Chowkidar } from "./Chowkidar";
+import { BellMark } from "./BellMark";
 import styles from "./Hero.module.css";
 import { StickyNote, type NoteContent } from "./StickyNote";
 
 /*
- * The one big moment: the watchman pops up, blows his whistle, and an alert lands on the page.
+ * The one big moment: the bell rises and an alert lands on the page.
  * He knows Karachi's time: lantern after dark, and a live countdown to his real next round.
  * Tapping him blows the whistle again and shows another kind of alert.
  */
@@ -96,8 +96,8 @@ export function Hero({ notes, serverNow, previewAt }: { notes: NoteContent[]; se
             </p>
           </div>
 
-          <button type="button" className={styles.watchman} onClick={blow} aria-label="Blow the whistle: show another example alert">
-            <Chowkidar night={night} whistling={whistling} />
+          <button type="button" className={styles.bell} onClick={blow} aria-label="Show another example alert">
+            <BellMark />
           </button>
 
           <div className={styles.noteSlot}>

@@ -1,6 +1,6 @@
 /*
  * The landing page's one bold moment: a lit panel (sky by day, Karachi night after dark) where the
- * watchman blows his whistle and a real-looking notification slides in.
+ * bell rises and a real-looking notification slides in.
  */
 
 .hero {
@@ -176,21 +176,21 @@
   color: #0f1838;
 }
 
-.watchman {
+.bell {
   position: absolute;
-  right: 4%;
-  bottom: -6px;
-  width: clamp(150px, 38vw, 240px);
+  right: 5%;
+  bottom: 18px;
+  width: clamp(80px, 20vw, 120px);
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
-  border-radius: 50%;
+  border-radius: 23%;
   animation: rise 900ms var(--spring) 120ms both;
   -webkit-tap-highlight-color: transparent;
 }
 
-.watchman:active {
+.bell:active {
   transform: scale(0.97);
 }
 
@@ -221,8 +221,8 @@
   .scene {
     min-height: 460px;
   }
-  .watchman {
-    width: 270px;
+  .bell {
+    width: 140px;
   }
 }
 

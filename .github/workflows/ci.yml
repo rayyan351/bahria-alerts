@@ -17,3 +17,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      # The production build of the web app. It reads no secrets at build time; these placeholders
+      # only satisfy code that expects the variables to exist. Nothing connects to them.
+      - run: pnpm --filter @bahria-alerts/web build:next
+        env:
+          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+          CREDENTIALS_PUBLIC_KEY: ci-placeholder
+          VAPID_PUBLIC_KEY: ci-placeholder
