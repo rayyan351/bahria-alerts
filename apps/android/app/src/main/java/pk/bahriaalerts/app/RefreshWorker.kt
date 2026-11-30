@@ -29,6 +29,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 when (val r = withContext(Dispatchers.IO) { Api.fetchToday(key) }) {
                     is FetchResult.Ok -> {
                         Store.saveCard(c, r.json, System.currentTimeMillis())
+                        RedrawWorker.scheduleToday(c, r.json)
                         // Make sure the server can wake this widget the instant a mark is found.
                         withContext(Dispatchers.IO) { Push.ensureRegistered(c) }
                     }
@@ -64,6 +65,31 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         fun cancel(c: Context) {
             WorkManager.getInstance(c).cancelUniqueWork(PERIODIC)
+        }
+    }
+}
+
+/**
+ * Redraws the widget at a class's start or end, so "On now" and "Next class" follow the clock
+ * between fetches (which come about every 30 minutes). No network, no fetch: only a redraw.
+ */
+class RedrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        Store.redraw(applicationContext)
+        TodayWidget().updateAll(applicationContext)
+        return Result.success()
+    }
+
+    companion object {
+        /** One unique job per moment (KEEP), so the fetch every 30 minutes never piles up copies. */
+        fun scheduleToday(c: Context, json: String) {
+            val card = parseCard(json) ?: return
+            val now = System.currentTimeMillis()
+            val wm = WorkManager.getInstance(c)
+            for (at in card.classes.flatMap { listOf(it.start, it.end) }.filter { it > now }.distinct()) {
+                val work = OneTimeWorkRequestBuilder<RedrawWorker>().setInitialDelay(at - now + 2_000, TimeUnit.MILLISECONDS).build()
+                wm.enqueueUniqueWork("redraw-$at", ExistingWorkPolicy.KEEP, work)
+            }
         }
     }
 }

@@ -13,6 +13,8 @@ data class Snapshot(
     val error: String?,
     /** When a refresh started (the arrow was tapped), or 0. */
     val refreshingSince: Long,
+    /** When this snapshot was read. A redraw at a class's start or end changes only this, so the widget redraws with the new time. */
+    val readAt: Long,
 )
 
 /**
@@ -36,6 +38,7 @@ object Store {
             fetchedAt = p.getLong("fetchedAt", 0L),
             error = p.getString("error", null),
             refreshingSince = p.getLong("refreshingSince", 0L),
+            readAt = System.currentTimeMillis(),
         )
     }
 
@@ -47,6 +50,9 @@ object Store {
     private fun changed(c: Context) {
         (state(c) as MutableStateFlow).value = read(c)
     }
+
+    /** Nothing stored changed, but the clock did (a class started or ended): redraw. */
+    fun redraw(c: Context) = changed(c)
 
     fun key(c: Context): String? = prefs(c).getString("key", null)
 

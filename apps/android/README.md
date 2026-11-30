@@ -18,7 +18,8 @@ WorkManager, about 1 MB. Not on the Play Store: students install the APK from th
    `TodayWidget`. A 401 means the key was revoked: the widget asks to connect again.
 4. The card arrives already worded in Karachi time (`apps/web/src/server/widget.ts`); the phone
    only decides "on now / done / later" from the start and end times, and never shows a card
-   fetched on an earlier Karachi day as today.
+   fetched on an earlier Karachi day as today. Each fetch also books a redraw (no fetch) at every
+   class start and end left today (`RedrawWorker`), so "On now" and "Next class" follow the clock.
 5. A key counts as connected (and shows in Settings) only once the app has fetched with it. Each
    new Connect tap drops keys that were never used, and keys silent for 30 days. When the app is
    disconnected, or a new link replaces its key, it tells the server to forget the old key
@@ -28,6 +29,17 @@ WorkManager, about 1 MB. Not on the Play Store: students install the APK from th
 
 Keep `applicationId` (`app/build.gradle.kts`) and `ANDROID_PACKAGE` (`apps/web/src/server/widget.ts`)
 the same, or the connect link opens nothing.
+
+## Design (v1.4, 30 Nov 2026)
+
+The widget follows the web app's light, phone-first design (`apps/web/DESIGN.md`): white cards on the
+warm off-white page, the violet hero for the class on now (else the next one), a black circle refresh
+button, a lemon chip for hours left, one status chip per class (Present, Absent, On now, Not marked;
+none for classes still to come). Dark-mode phones get our own dark version (`drawable-night`, the
+`night` colours in `TodayWidget.kt`). Times are clock times, never countdowns: the widget only redraws
+on a fetch or a class start or end. By height: under 150 dp the hero alone, under 270 dp the hero and
+the day, taller adds a "Today" header. `layout/widget_preview.xml` is the Android 12+ picker preview.
+Rounded surfaces are drawables so they stay rounded on Android 8 to 11.
 
 ## Instant refresh (Firebase)
 

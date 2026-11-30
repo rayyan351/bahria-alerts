@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The violet "Next class" hero of the web app's Today screen, with its soft glow top right. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="325" android:startColor="#7472FF" android:centerColor="#4F4BEA" android:endColor="#8A6CFF" android:type="linear" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:gradientRadius="180dp" android:centerX="0.95" android:centerY="0.0" android:startColor="#40FFFFFF" android:endColor="#00FFFFFF" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+</layer-list>
