@@ -1,75 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget picker's preview (Android 12+): a sample day in the widget's own design. Not real data. -->
+<!-- The widget picker's preview (Android 12+): a sample day in the widget's own layout. Not real data. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_page"
-    android:orientation="vertical"
-    android:padding="10dp">
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/widget_hero"
+        android:background="@drawable/widget_hero_top"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
         android:paddingVertical="14dp">
 
-        <TextView style="@style/WidgetPreviewPill"
-            android:background="@drawable/widget_preview_glass"
-            android:text="On now"
-            android:textColor="#FFFFFF" />
+        <TextView style="@style/WidgetPreviewChip"
+            android:background="@drawable/widget_chip_glass"
+            android:text="Now"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
             android:maxLines="1"
             android:text="Data Structures"
             android:textColor="#FFFFFF"
-            android:textSize="17sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="9:30 am – 10:50 am · Room 304"
+            android:text="10:30 am · E-110"
             android:textColor="#DBFFFFFF"
             android:textSize="13sp" />
-
-        <TextView style="@style/WidgetPreviewPill"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/widget_preview_lemon"
-            android:text="9 hours left to miss"
-            android:textColor="#26260A" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
         android:layout_weight="1"
-        android:background="@drawable/widget_card"
+        android:background="@drawable/widget_sheet"
         android:orientation="vertical"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="9dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="14dp">
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="8:00 am    Calculus · Present ✓"
+            android:text="Today's attendance"
             android:textColor="#55555F"
-            android:textSize="13sp" />
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:maxLines="1"
-            android:text="11:00 am  Digital Logic Design"
-            android:textColor="#111114"
-            android:textSize="13sp" />
+        <LinearLayout style="@style/WidgetPreviewRow">
+            <TextView style="@style/WidgetPreviewCourse" android:text="Calculus" />
+            <TextView style="@style/WidgetPreviewChip"
+                android:background="@drawable/widget_chip_present"
+                android:text="Present"
+                android:textColor="#16723F" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetPreviewRow">
+            <TextView style="@style/WidgetPreviewCourse" android:text="Data Structures" />
+            <TextView style="@style/WidgetPreviewChip"
+                android:background="@drawable/widget_chip_unmarked"
+                android:text="Not marked yet"
+                android:textColor="#55555F" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

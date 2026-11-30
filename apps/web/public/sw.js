@@ -28,7 +28,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "/icon/192",
+      icon: "/icon-192.png",
       data: { url: data.url },
       // No shared tag on purpose: a later notification must never silently replace an unread one.
     }),

@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The web app's exercise-copy tokens (apps/web/DESIGN.md). -->
+<!-- The web app's light tokens (apps/web/src/app/globals.css). -->
 <resources>
-    <color name="paper">#F4F6FB</color>
-    <color name="rule">#CBD8F0</color>
-    <color name="ink">#1A2A6C</color>
-    <color name="ink_soft">#4A5A96</color>
-    <color name="margin">#D63B2F</color>
-    <color name="leaf">#1F8A5E</color>
+    <color name="bg">#F4F4F1</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="hairline">#1F111114</color>
+    <color name="text">#111114</color>
+    <color name="text_2">#55555F</color>
+    <color name="brand">#5B5BF6</color>
+    <color name="lemon">#EEF27A</color>
+    <color name="lemon_text">#26260A</color>
+    <color name="good">#16723F</color>
+    <color name="bad">#B42A0E</color>
     <color name="white">#FFFFFF</color>
 </resources>

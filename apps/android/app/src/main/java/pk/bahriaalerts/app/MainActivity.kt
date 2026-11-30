@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         val disconnect = findViewById<Button>(R.id.disconnect)
 
         status.text = getString(if (connected) R.string.status_connected else R.string.status_not_connected)
-        status.setTextColor(getColor(if (connected) R.color.leaf else R.color.margin))
+        status.setTextColor(getColor(if (connected) R.color.good else R.color.bad))
         explain.text = getString(
             when {
                 !connected -> if (Store.wasRevoked(this)) R.string.explain_revoked else R.string.explain_not_connected

@@ -30,16 +30,16 @@ WorkManager, about 1 MB. Not on the Play Store: students install the APK from th
 Keep `applicationId` (`app/build.gradle.kts`) and `ANDROID_PACKAGE` (`apps/web/src/server/widget.ts`)
 the same, or the connect link opens nothing.
 
-## Design (v1.4, 30 Nov 2026)
+## Design (v1.5, 30 Nov 2026)
 
-The widget follows the web app's light, phone-first design (`apps/web/DESIGN.md`): white cards on the
-warm off-white page, the violet hero for the class on now (else the next one), a black circle refresh
-button, a lemon chip for hours left, one status chip per class (Present, Absent, On now, Not marked;
-none for classes still to come). Dark-mode phones get our own dark version (`drawable-night`, the
-`night` colours in `TodayWidget.kt`). Times are clock times, never countdowns: the widget only redraws
-on a fetch or a class start or end. By height: under 150 dp the hero alone, under 270 dp the hero and
-the day, taller adds a "Today" header. `layout/widget_preview.xml` is the Android 12+ picker preview.
-Rounded surfaces are drawables so they stay rounded on Android 8 to 11.
+The widget is one card (28dp corners), no scrolling: a violet section (the web app's hero gradient)
+with "Now" / "Next" / "Tomorrow", the course and "time · room", and a refresh circle; under it a white
+"Today's attendance" section with up to 3 of today's classes and a chip each (Present, Absent, Not
+marked yet), then "+N more". Too short for rows, it shows one summary chip in the violet section.
+Times are clock times, never countdowns: the widget redraws on a fetch or a class start or end.
+`layout/widget_preview.xml` is the Android 12+ picker preview. The app screen uses the web tokens and
+DM Sans (`res/font/dm_sans.ttf`, variable font, licence in `assets/DMSans-OFL.txt`). Raise `?v=` on
+`APK_URL` (apps/web settings `WidgetConnect.tsx`) with each release.
 
 ## Instant refresh (Firebase)
 

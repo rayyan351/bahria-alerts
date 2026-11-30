@@ -17,7 +17,6 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
-import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -28,11 +27,8 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -47,76 +43,46 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider as GlanceColor
+import androidx.glance.unit.ColorProvider
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /*
- * The web app's light, phone-first design (apps/web/DESIGN.md, tokens in apps/web/src/app/globals.css):
- * white cards on a warm off-white page, the violet "Next class" hero, a black circle button, a lemon
- * chip for hours left, and colour only where it means something. The night colours are our own
- * dark version, for phones in dark mode. Rounded surfaces are drawables (res/drawable*), so they stay
- * rounded on Android 8 to 11, where cornerRadius() does nothing.
+ * One card, no scrolling: a violet section (the class on now, else the next one) above a white
+ * "Today's attendance" section (each of today's classes and its mark). Colours are the web app's
+ * (apps/web/src/app/globals.css). The card's 28dp corners come from the drawables of its two
+ * sections, so they are rounded on Android 8 to 11 too, where cornerRadius() does nothing.
  */
-private fun tone(day: Long, night: Long) = ColorProvider(day = Color(day), night = Color(night))
-private fun fixed(c: Long) = GlanceColor(Color(c))
+private fun color(c: Long) = ColorProvider(Color(c))
 
-private val Text1 = tone(0xFF111114, 0xFFF2F2F0)
-private val Text2 = tone(0xFF55555F, 0xFFA6A6B0)
-private val Hairline = tone(0x14111114, 0x17FFFFFF)
-private val Tile = tone(0xFFF1F1EE, 0xFF2A2A31)
-private val Brand = tone(0xFF4B4BE0, 0xFFA5A5FF)
-private val BrandSoft = tone(0x1A5B5BF6, 0x405B5BF6)
-private val Good = tone(0xFF16723F, 0xFF6BD69B)
-private val GoodSoft = tone(0xFFE3F6EA, 0xFF183626)
-private val Warn = tone(0xFF8A4B00, 0xFFF5B95A)
-private val WarnSoft = tone(0xFFFFF4E0, 0xFF3A2C12)
-private val Bad = tone(0xFFB42A0E, 0xFFFF8C72)
-private val BadSoft = tone(0xFFFFEBE6, 0xFF421B14)
-
-/* Bars: the same in light and dark, like the web app's --*-bar. */
-private val BarBrand = fixed(0xFF5B5BF6)
-private val BarWarn = fixed(0xFFF5A524)
-private val BarBad = fixed(0xFFFF6A4A)
-
-/* On the violet hero. */
-private val White = fixed(0xFFFFFFFF)
-private val WhiteSoft = fixed(0xDBFFFFFF)
-private val Glass = fixed(0x2EFFFFFF)
-private val Lemon = fixed(0xFFEEF27A)
-private val LemonText = fixed(0xFF26260A)
-private val HeroGood = fixed(0xFFE3F6EA)
-private val HeroGoodText = fixed(0xFF16723F)
-private val HeroBad = fixed(0xFFFFEBE6)
-private val HeroBadText = fixed(0xFFB42A0E)
+private val White = color(0xFFFFFFFF)
+private val WhiteSoft = color(0xDBFFFFFF) // 86%
+private val Ink = color(0xFF111114)
+private val Muted = color(0xFF55555F)
+private val GoodText = color(0xFF16723F)
+private val BadText = color(0xFFB42A0E)
 
 /* Class days are Karachi days, whatever the phone's own time zone. */
 private val KARACHI: ZoneId = ZoneId.of("Asia/Karachi")
-private val DAY_LONG: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
-private val DAY_SHORT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 private fun karachiDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(KARACHI).toLocalDate()
 
 /** A refresh that hasn't finished in this long has died; stop saying "Updating". */
 private const val REFRESH_TIMEOUT_MS = 90_000L
 
-private fun style(color: GlanceColor, size: Int, weight: FontWeight = FontWeight.Normal) =
+/* Heights (dp) for deciding how many rows fit: the violet section, the white section's padding and header, one row, the "+N more" line. */
+private const val HERO_H = 112f
+private const val SHEET_FIXED_H = 52f
+private const val ROW_H = 26f
+private const val MORE_H = 18f
+private const val MAX_ROWS = 3
+
+/** Below this height the rows are hidden and a summary chip goes in the violet section. */
+private val SMALL_BELOW = 200.dp
+
+private fun style(color: ColorProvider, size: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight)
 
-/**
- * How much room the launcher gives us. Small: the hero alone. Medium: the hero and the day.
- * Large: a "Today" header above them, like the web app's Today screen.
- */
-private enum class Fit { Small, Medium, Large }
-
-private fun fitFor(height: Dp) = when {
-    height < 150.dp -> Fit.Small
-    height < 270.dp -> Fit.Medium
-    else -> Fit.Large
-}
-
-/** The home-screen card: today's classes, whether each was marked, hours left to miss. */
+/** The home-screen card: the class on now or next, and whether each of today's classes was marked. */
 class TodayWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
@@ -157,150 +123,114 @@ private fun openUrl(url: String) = Intent(Intent.ACTION_VIEW, Uri.parse(url)).ad
 /** Tapping the card opens our own Today page, never anywhere else. */
 private fun appUrl(card: Card?) = card?.appUrl?.takeIf { it.startsWith("${BuildConfig.APP_ORIGIN}/") } ?: "${BuildConfig.APP_ORIGIN}/today"
 
+/** How many class rows fit under the violet section, at most three, leaving room for "+N more" when some are left out. */
+private fun rowsThatFit(height: Dp, total: Int): Int {
+    val room = height.value - HERO_H - SHEET_FIXED_H
+    val all = minOf(total, MAX_ROWS, (room / ROW_H).toInt())
+    return if (all >= total) all else maxOf(0, minOf(all, ((room - MORE_H) / ROW_H).toInt()))
+}
+
 @Composable
 private fun Content(s: Snapshot) {
     val now = System.currentTimeMillis()
-    val fit = fitFor(LocalSize.current.height)
+    val height = LocalSize.current.height
     val card = remember(s.card) { s.card?.let(::parseCard) }
     // A card from an earlier day is not today's: never show yesterday's classes as today.
     val fresh = card != null && karachiDay(s.fetchedAt) == karachiDay(now)
     val refreshing = s.refreshingSince > 0 && now - s.refreshingSince < REFRESH_TIMEOUT_MS
     val open = if (s.connected) actionStartActivity(openUrl(appUrl(card))) else actionStartActivity<MainActivity>()
+    val root = GlanceModifier.fillMaxSize().cornerRadius(28.dp).clickable(open)
 
     val day = card?.takeIf { s.connected && fresh && it.hasTimetable }
     if (day == null) {
-        Notice(
-            fit = fit,
-            now = now,
-            open = open,
-            showRefresh = s.connected,
-            title = when {
-                !s.connected -> if (s.revoked) "This widget was disconnected" else "Not connected yet"
-                !fresh && (refreshing || s.error == null) -> "Loading your day…"
-                !fresh -> "Couldn't load today's classes"
-                else -> "Your timetable is on its way"
-            },
-            hint = when {
-                !s.connected -> "Tap here to open Bahria Alerts and connect it."
-                !fresh && refreshing -> null
-                !fresh && s.error == null -> "Tap the arrow if it takes long."
-                !fresh -> "Check your internet, then tap the arrow."
-                else -> "It appears after your next check."
-            },
-        )
+        val hero = when {
+            !s.connected -> Hero("Bahria Alerts", if (s.revoked) "This widget was disconnected" else "Not connected yet", "Tap to open the app and connect it.")
+            !fresh && (refreshing || s.error == null) -> Hero("Today", "Loading your day…", if (refreshing) null else "Tap the arrow if it takes long.")
+            !fresh -> Hero("Today", "Couldn't load today's classes", "Check your internet, then tap the arrow.")
+            else -> Hero("Today", "Your timetable is on its way", "It appears after your next check.")
+        }
+        Column(modifier = root) {
+            HeroSection(hero, R.drawable.widget_hero, GlanceModifier.fillMaxSize(), refresh = s.connected, chip = null)
+        }
         return
     }
 
-    val footer = when {
+    val hero = heroFor(day, now)
+    val checked = when {
         refreshing -> "Updating…"
-        s.error != null -> "Couldn't update. Tap the arrow to try again."
+        s.error != null -> "Couldn't update"
         day.checkedLabel != null -> "Checked ${day.checkedLabel}"
         else -> null
     }
-    val hero = heroFor(day, now)
-    val remaining = day.classes.count { it.end > now }
-    val showNext = remaining == 0 && day.nextLabel != null && day.next.isNotEmpty()
-    val hasList = day.classes.isNotEmpty() || showNext
 
-    if (fit == Fit.Small) {
-        Hero(hero, GlanceModifier.fillMaxSize().clickable(open), refresh = true, roomy = false)
-        return
+    Column(modifier = root) {
+        if (height < SMALL_BELOW) {
+            HeroSection(hero, R.drawable.widget_hero, GlanceModifier.fillMaxSize(), refresh = true, chip = summaryOf(day.classes)?.let { "Today: $it" })
+        } else {
+            HeroSection(hero, R.drawable.widget_hero_top, GlanceModifier.fillMaxWidth(), refresh = true, chip = null)
+            Attendance(day.classes, checked, rowsThatFit(height, day.classes.size))
+        }
     }
+}
 
-    Column(modifier = GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_page)).padding(10.dp).clickable(open)) {
-        if (fit == Fit.Large) Header(now)
-        Hero(
-            hero,
-            if (hasList) GlanceModifier.fillMaxWidth() else GlanceModifier.fillMaxWidth().defaultWeight(),
-            refresh = fit == Fit.Medium,
-            roomy = fit == Fit.Large,
-        )
-        if (hasList) {
+/* ---------- The violet section ---------- */
+
+private data class Hero(val label: String, val title: String, val meta: String?)
+
+private fun place(time: String, room: String?) = time + (room?.let { " · $it" } ?: "")
+
+/** The class on now, else the next one today, else the first one on the next class day. */
+private fun heroFor(card: Card, now: Long): Hero {
+    card.classes.firstOrNull { now >= it.start && now < it.end }?.let { return Hero("Now", it.title, place(it.startLabel, it.room)) }
+    card.classes.firstOrNull { it.start > now }?.let { return Hero("Next", it.title, place(it.startLabel, it.room)) }
+    val next = card.next.firstOrNull()
+    if (next != null && card.nextLabel != null) return Hero(card.nextLabel, next.title, place(next.startLabel, next.room))
+    return Hero("Today", if (card.classes.isEmpty()) "No classes today" else "Done for today", null)
+}
+
+@Composable
+private fun HeroSection(h: Hero, background: Int, modifier: GlanceModifier, refresh: Boolean, chip: String?) {
+    Column(modifier = modifier.background(ImageProvider(background)).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Chip(h.label, R.drawable.widget_chip_glass, White, 12, FontWeight.Normal)
+            Spacer(GlanceModifier.defaultWeight())
+            if (refresh) RefreshButton() else Spacer(GlanceModifier.height(32.dp))
+        }
+        Spacer(GlanceModifier.height(8.dp))
+        Text(h.title, style = style(White, 18, FontWeight.Medium), maxLines = 1)
+        if (h.meta != null) Text(h.meta, style = style(WhiteSoft, 13), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
+        if (chip != null) {
             Spacer(GlanceModifier.height(8.dp))
-            Box(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(ImageProvider(R.drawable.widget_card)).padding(horizontal = 12.dp, vertical = 2.dp)) {
-                Schedule(day, now, showNext)
-            }
-        }
-        val foot = listOfNotNull(if (fit == Fit.Medium) DAY_SHORT.format(Instant.ofEpochMilli(now).atZone(KARACHI)) else null, footer).joinToString(" · ")
-        if (foot.isNotEmpty()) {
-            Text(foot, style = style(Text2, 11), maxLines = 1, modifier = GlanceModifier.padding(start = 6.dp, top = 6.dp, end = 6.dp))
+            Chip(chip, R.drawable.widget_chip_glass, White, 11, FontWeight.Medium)
         }
     }
 }
 
-/* ---------- The header (large widgets): the date, "Today", and the refresh circle ---------- */
-
 @Composable
-private fun Header(now: Long) {
-    Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 6.dp, top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(DAY_LONG.format(Instant.ofEpochMilli(now).atZone(KARACHI)), style = style(Text2, 12), maxLines = 1)
-            Text("Today", style = style(Text1, 24, FontWeight.Bold), maxLines = 1)
-        }
-        RefreshButton(R.drawable.widget_button, 40.dp)
-    }
-}
-
-@Composable
-private fun RefreshButton(background: Int, size: Dp) {
+private fun RefreshButton() {
     Box(
-        modifier = GlanceModifier.size(size).background(ImageProvider(background)).clickable(actionRunCallback<RefreshAction>()),
+        modifier = GlanceModifier.size(32.dp).background(ImageProvider(R.drawable.widget_button_glass)).clickable(actionRunCallback<RefreshAction>()),
         contentAlignment = Alignment.Center,
     ) {
         Image(
             provider = ImageProvider(R.drawable.ic_refresh),
             contentDescription = "Refresh",
             colorFilter = ColorFilter.tint(White),
-            modifier = GlanceModifier.size(size * 0.45f),
+            modifier = GlanceModifier.size(15.dp),
         )
     }
 }
 
-/* ---------- The hero: the class on now, else the next one ---------- */
-
-private enum class ChipTone { Lemon, Good, Bad, Glass }
-
-private data class HeroModel(val label: String, val title: String, val meta: String?, val chip: String?, val chipTone: ChipTone)
-
-/** The class on now, else the next one today, else the first one on the next class day, else a summary of today. */
-private fun heroFor(card: Card, now: Long): HeroModel {
-    val current = card.classes.firstOrNull { now >= it.start && now < it.end }
-    val upcoming = card.classes.firstOrNull { it.start > now }
-    val c = current ?: upcoming
-    if (c != null) {
-        val (chip, chipTone) = when {
-            c.mark == "present" -> "Present ✓" to ChipTone.Good
-            c.mark == "absent" -> "Absent ✗" to ChipTone.Bad
-            c.allowanceState == "over" -> c.allowance to ChipTone.Bad
-            else -> c.allowance to ChipTone.Lemon
-        }
-        return HeroModel(
-            label = if (current != null) "On now" else "Next class",
-            title = c.title,
-            meta = "${c.startLabel} – ${c.endLabel}" + (c.room?.let { " · $it" } ?: ""),
-            chip = chip,
-            chipTone = chipTone,
-        )
-    }
-    val summary = summaryOf(card.classes)
-    val next = card.next.firstOrNull()
-    if (next != null && card.nextLabel != null) {
-        return HeroModel(
-            label = card.nextLabel,
-            title = next.title,
-            meta = next.startLabel + (next.room?.let { " · $it" } ?: ""),
-            chip = summary?.let { "Today: $it" },
-            chipTone = ChipTone.Glass,
-        )
-    }
-    return if (card.classes.isEmpty()) {
-        HeroModel("Today", "No classes today", null, null, ChipTone.Glass)
-    } else {
-        HeroModel("Today", "Done for today", summary, null, ChipTone.Glass)
+@Composable
+private fun Chip(text: String, background: Int, color: ColorProvider, size: Int, weight: FontWeight) {
+    Box(modifier = GlanceModifier.background(ImageProvider(background)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Text(text, style = style(color, size, weight), maxLines = 1)
     }
 }
 
-/** "3 present · 1 not marked". */
+/* ---------- The white section: today's attendance ---------- */
+
+/** "1 present · 1 absent · 1 not marked", leaving out the zeros; null with no classes today. */
 private fun summaryOf(classes: List<CardClass>): String? {
     if (classes.isEmpty()) return null
     val present = classes.count { it.mark == "present" || it.mark == "mixed" }
@@ -314,137 +244,37 @@ private fun summaryOf(classes: List<CardClass>): String? {
 }
 
 @Composable
-private fun Hero(h: HeroModel, modifier: GlanceModifier, refresh: Boolean, roomy: Boolean) {
-    Column(modifier = modifier.background(ImageProvider(R.drawable.widget_hero)).padding(horizontal = 16.dp, vertical = 14.dp)) {
+private fun Attendance(classes: List<CardClass>, checked: String?, rows: Int) {
+    Column(modifier = GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_sheet)).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Pill(h.label, Glass, White)
-            Spacer(GlanceModifier.defaultWeight())
-            if (refresh) RefreshButton(R.drawable.widget_button_glass, 30.dp)
+            Text("Today's attendance", style = style(Muted, 12, FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            if (checked != null) Text(checked, style = style(Muted, 12), maxLines = 1)
         }
-        Spacer(GlanceModifier.height(if (roomy) 10.dp else 6.dp))
-        Text(h.title, style = style(White, if (roomy) 20 else 17, FontWeight.Bold), maxLines = if (roomy) 2 else 1)
-        if (h.meta != null) {
-            Text(h.meta, style = style(WhiteSoft, 13), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
+        Spacer(GlanceModifier.height(6.dp))
+        if (classes.isEmpty()) {
+            Text("No classes today", style = style(Muted, 13), maxLines = 1)
+            return@Column
         }
-        if (h.chip != null) {
-            Spacer(GlanceModifier.height(if (roomy) 12.dp else 8.dp))
-            val (bg, fg) = when (h.chipTone) {
-                ChipTone.Lemon -> Lemon to LemonText
-                ChipTone.Good -> HeroGood to HeroGoodText
-                ChipTone.Bad -> HeroBad to HeroBadText
-                ChipTone.Glass -> Glass to White
-            }
-            Pill(h.chip, bg, fg)
-        }
-    }
-}
-
-@Composable
-private fun Pill(text: String, bg: GlanceColor, fg: GlanceColor) {
-    Box(modifier = GlanceModifier.background(bg).cornerRadius(12.dp).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Text(text, style = style(fg, 12, FontWeight.Medium), maxLines = 1)
-    }
-}
-
-/* ---------- The day: one white card of rows, then the next class day once today is over ---------- */
-
-private sealed interface Line
-private data class ClassLine(val c: CardClass) : Line
-private data class NextHeading(val label: String) : Line
-private data class NextLine(val n: NextClass) : Line
-
-@Composable
-private fun Schedule(card: Card, now: Long, showNext: Boolean) {
-    val lines = buildList<Line> {
-        card.classes.forEach { add(ClassLine(it)) }
-        if (showNext) {
-            add(NextHeading(card.nextLabel!!))
-            card.next.forEach { add(NextLine(it)) }
-        }
-    }
-    LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-        itemsIndexed(lines, itemId = { i, _ -> i.toLong() }) { i, line ->
-            // A hairline between rows of one list, not above the first or above a heading.
-            val divider = i > 0 && line !is NextHeading && lines[i - 1] !is NextHeading
-            Column(modifier = GlanceModifier.fillMaxWidth()) {
-                if (divider) Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(Hairline)) {}
-                when (line) {
-                    is ClassLine -> ClassRow(line.c, now)
-                    is NextHeading -> Text(line.label, style = style(Text1, 13, FontWeight.Bold), modifier = GlanceModifier.padding(top = 12.dp, bottom = 2.dp))
-                    is NextLine -> NextRow(line.n)
-                }
+        // The server sends today's classes in time order.
+        classes.take(rows).forEach { c ->
+            Row(modifier = GlanceModifier.fillMaxWidth().height(ROW_H.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(c.title, style = style(Ink, 14), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                Spacer(GlanceModifier.width(8.dp))
+                Status(c.mark)
             }
         }
+        val more = classes.size - rows
+        if (more > 0) Text("+$more more", style = style(Muted, 12), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
     }
 }
 
+/** The chip says the status in words, so it reads the same without colour. */
 @Composable
-private fun ClassRow(c: CardClass, now: Long) {
-    val onNow = now in c.start until c.end
-    val done = now >= c.end
-    val bar = when (c.allowanceState) {
-        "over" -> BarBad
-        "edge" -> BarWarn
-        else -> BarBrand
-    }
-    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = GlanceModifier.width(60.dp)) {
-            Text(c.startLabel, style = style(if (done) Text2 else Text1, 13, FontWeight.Bold), maxLines = 1)
-            Text(c.endLabel, style = style(Text2, 11), maxLines = 1)
-        }
-        Box(modifier = GlanceModifier.width(3.dp).height(30.dp).background(bar).cornerRadius(2.dp)) {}
-        Spacer(GlanceModifier.width(10.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(c.title, style = style(if (done) Text2 else Text1, 13, FontWeight.Medium), maxLines = 1)
-            // Hours left to miss only when they need attention, like the web app's Today screen.
-            val warn = c.allowanceState == "over" || c.allowanceState == "edge"
-            val sub = listOfNotNull(c.room, c.allowance?.takeIf { warn }).joinToString(" · ")
-            if (sub.isNotEmpty()) {
-                Text(sub, style = style(if (c.allowanceState == "over") Bad else if (warn) Warn else Text2, 11), maxLines = 1)
-            }
-        }
-        Spacer(GlanceModifier.width(6.dp))
-        Status(c, onNow, done)
-    }
-}
-
-/** One status chip per class. Classes still to come have none: the calm default. */
-@Composable
-private fun Status(c: CardClass, onNow: Boolean, done: Boolean) {
-    when {
-        c.mark == "present" -> Pill("Present ✓", GoodSoft, Good)
-        c.mark == "absent" -> Pill("Absent ✗", BadSoft, Bad)
-        c.mark == "mixed" -> Pill("Part ✓", WarnSoft, Warn)
-        onNow -> Pill("On now", BrandSoft, Brand)
-        done -> Pill("Not marked", Tile, Text2)
-    }
-}
-
-@Composable
-private fun NextRow(n: NextClass) {
-    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(n.startLabel, style = style(Text1, 13, FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.width(70.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(n.title, style = style(Text1, 13, FontWeight.Medium), maxLines = 1)
-            if (n.room != null) Text(n.room, style = style(Text2, 11), maxLines = 1)
-        }
-    }
-}
-
-/* ---------- Not connected, loading, or no timetable yet ---------- */
-
-@Composable
-private fun Notice(fit: Fit, now: Long, open: Action, showRefresh: Boolean, title: String, hint: String?) {
-    Column(modifier = GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_page)).padding(16.dp).clickable(open)) {
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                if (fit != Fit.Small) Text(DAY_LONG.format(Instant.ofEpochMilli(now).atZone(KARACHI)), style = style(Text2, 12), maxLines = 1)
-                Text("Today", style = style(Text1, if (fit == Fit.Small) 18 else 22, FontWeight.Bold), maxLines = 1)
-            }
-            if (showRefresh) RefreshButton(R.drawable.widget_button, 36.dp)
-        }
-        Spacer(GlanceModifier.height(if (fit == Fit.Small) 6.dp else 12.dp))
-        Text(title, style = style(Text1, 14, FontWeight.Medium), maxLines = 2)
-        if (hint != null) Text(hint, style = style(Text2, 12), maxLines = 2, modifier = GlanceModifier.padding(top = 2.dp))
+private fun Status(mark: String) {
+    when (mark) {
+        "present" -> Chip("Present", R.drawable.widget_chip_present, GoodText, 11, FontWeight.Medium)
+        "mixed" -> Chip("Partly present", R.drawable.widget_chip_present, GoodText, 11, FontWeight.Medium)
+        "absent" -> Chip("Absent", R.drawable.widget_chip_absent, BadText, 11, FontWeight.Medium)
+        else -> Chip("Not marked yet", R.drawable.widget_chip_unmarked, Muted, 11, FontWeight.Medium)
     }
 }
