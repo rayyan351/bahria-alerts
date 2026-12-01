@@ -73,9 +73,12 @@ cd apps\android
 1. Raise `versionCode` (and `versionName`) in `app/build.gradle.kts`. Android only installs an
    update over the old app when the version code is higher **and** it is signed with the same key.
 2. `.\gradlew.bat assembleRelease`
-3. `copy app\build\outputs\apk\release\app-release.apk ..\web\public\downloads\bahria-alerts.apk`
-4. Deploy the web app (`npx vercel@65.16.0 deploy --prod` from the repo root). The APK is
-   gitignored on purpose and is uploaded with the deploy.
+3. Publish it as a GitHub release (the asset must be named `bahria-alerts.apk`):
+   ```
+   gh release create v1.6 "app\build\outputs\apk\release\app-release.apk#bahria-alerts.apk" --title "App v1.6" --notes "What changed"
+   ```
+   The web app's `/downloads/bahria-alerts.apk` redirects to the newest release's asset, so no web
+   deploy is needed. The APK is never committed.
 
 ## The signing key: back it up
 

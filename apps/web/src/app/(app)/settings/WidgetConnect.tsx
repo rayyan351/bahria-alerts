@@ -7,8 +7,8 @@ import { formatPkt } from "../../../lib/rounds";
 import type { AccountStatus } from "../../../server/account";
 import styles from "./settings.module.css";
 
-/** Where the Android app is downloaded from (served by the web app; see apps/android/README.md). ?v= is the versionName: raise it with each release so no phone gets a cached old APK. */
-export const APK_URL = "/downloads/bahria-alerts.apk?v=1.5";
+/** Where the Android app is downloaded from: a redirect (next.config.ts) to the newest GitHub release's APK, so it never depends on what a deploy uploaded. */
+export const APK_URL = "/downloads/bahria-alerts.apk";
 
 type Widget = AccountStatus["widgets"][number];
 

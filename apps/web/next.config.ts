@@ -37,6 +37,18 @@ const config: NextConfig = {
     config.resolve.extensionAlias = { ".js": [".ts", ".tsx", ".js"], ".mjs": [".mts", ".mjs"] };
     return config;
   },
+  // The Android app is a GitHub release asset (apps/android/README.md), not a file in this deploy, so a
+  // build from GitHub (where the APK isn't committed) still serves it. Temporary, so phones never cache
+  // an old release.
+  async redirects() {
+    return [
+      {
+        source: "/downloads/bahria-alerts.apk",
+        destination: "https://github.com/rayyan351/bahria-alerts/releases/latest/download/bahria-alerts.apk",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {
