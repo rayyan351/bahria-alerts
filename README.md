@@ -89,13 +89,13 @@ Database tables are created automatically on first run.
 
 | Alert | When |
 |---|---|
-| ðŸ“ New assignment | A new row appears on a course's Assignments page |
-| âœï¸ Deadline changed | The deadline moves, including "extended only for missing" |
-| âœ… Solution released | The teacher posts a solution |
-| â° Due within 24 hours / ðŸš¨ Due in N hours | Once each, per deadline |
-| ðŸ“š Lecture notes, ðŸ§ª quiz files | Checked every 6 hours |
-| âœ… / âŒ Attendance marked, ðŸŽ“ result posted | Each student, about their own record only |
-| ðŸ“‹ Teacher surveys are open | Once, when surveys lock the LMS |
+|  New assignment | A new row appears on a course's Assignments page |
+|  Deadline changed | The deadline moves, including "extended only for missing" |
+|  Solution released | The teacher posts a solution |
+|  Due within 24 hours / Due in N hours | Once each, per deadline |
+|  Lecture notes, quiz files | Checked every 6 hours |
+|  Attendance marked, result posted | Each student, about their own record only |
+|  Teacher surveys are open | Once, when surveys lock the LMS |
 
 ### Run it 24/7 on Neon (no laptop needed)
 
