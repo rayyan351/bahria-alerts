@@ -91,12 +91,16 @@ cd apps\android
 1. Raise `versionCode` (and `versionName`) in `app/build.gradle.kts`. Android only installs an
    update over the old app when the version code is higher **and** it is signed with the same key.
 2. `.\gradlew.bat assembleRelease`
-3. Publish it as a GitHub release (the asset must be named `bahria-alerts.apk`):
+3. Publish it as a GitHub release. The file itself must be named `bahria-alerts.apk` (gh's
+   `file#label` only sets a display label, not the name), so copy it first:
    ```
-   gh release create v1.6 "app\build\outputs\apk\release\app-release.apk#bahria-alerts.apk" --title "App v1.6" --notes "What changed"
+   copy app\build\outputs\apk\release\app-release.apk app\build\outputs\apk\release\bahria-alerts.apk
+   gh release create v1.7 app\build\outputs\apk\release\bahria-alerts.apk --prerelease --title "App v1.7 (testing)" --notes "What changed"
    ```
-   The web app's `/downloads/bahria-alerts.apk` redirects to the newest release's asset, so no web
-   deploy is needed. The APK is never committed.
+   Test it on a phone from `https://github.com/rayyan351/bahria-alerts/releases/download/v1.7/bahria-alerts.apk`,
+   then make it the download everyone gets: `gh release edit v1.7 --prerelease=false --latest`.
+   The web app's `/downloads/bahria-alerts.apk` redirects to the latest full release (never a
+   pre-release), so no web deploy is needed. The APK is never committed.
 
 ## The signing key: back it up
 
