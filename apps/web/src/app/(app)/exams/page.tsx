@@ -12,48 +12,42 @@ import { getExams, type Exams, type ResultSemester, type SeatingPlanTable } from
 import { pageSession } from "../../../server/page-session";
 import styles from "./exams.module.css";
 import { SavePlanButton } from "./SavePlanButton";
+import { Semesters, type SemesterView } from "./Semesters";
 
 export const metadata: Metadata = { title: "Exams" };
 export const dynamic = "force-dynamic";
 
+/*
+ * Exams: a quiet status line for the seating plan (or the plan itself, as the one highlighted block),
+ * the CGPA as the only card, then every semester in one list that opens row by row.
+ */
 export default async function ExamsPage() {
   const session = await pageSession();
   if (!session) redirect("/signin");
   const deps = getDeps();
   const now = deps.now();
   const [status, exams] = await Promise.all([getAccountStatus(deps, session.userId), getExams(deps, session.userId)]);
+  const seating = exams.seating;
 
   return (
     <>
-      <header className={`${ui.pageHead} rise`}>
+      <header className={`${ui.pageHead} ${styles.head} rise`}>
         <h1 className={ui.pageTitle}>Exams</h1>
+        {seating ? <p className={styles.status}>{statusLine(seating, now)}</p> : null}
       </header>
 
       <AccountNotices status={status} what="Exam updates are" />
 
-      <Seating seating={exams.seating} now={now} />
+      {seating?.state === "published" ? <SeatingPlan seating={seating} now={now} /> : null}
 
       {exams.semesters.length > 0 ? (
         <>
-          <section className={`${ui.card} ${styles.summary} rise`} style={{ ["--i" as string]: 2 }} aria-label="Your CGPA">
-            <p className={ui.label}>CGPA</p>
-            <p className={styles.big}>{exams.cgpa ? formatGpa(exams.cgpa.value) : "–"}</p>
-            <p className={ui.rowSub}>{exams.cgpa ? `After ${exams.cgpa.after}, out of 4.00` : "Shows up once your first semester's result is posted"}</p>
-          </section>
-
-          <section className={`${ui.section} rise`} style={{ ["--i" as string]: 3 }} aria-labelledby="by-semester">
-            <h2 id="by-semester" className={ui.sectionTitle}>
-              By semester · newest first
-            </h2>
-            {exams.semesters.map((s) => (
-              <SemesterCard key={s.label} s={s} />
-            ))}
-          </section>
-
-          <p className={ui.footnote}>From your CMS Provisional Result page. Grades and GPAs here are provisional, exactly as the CMS shows them.</p>
+          {/* Once the seating plan is out it leads the page, and the CGPA steps back to a slim bar. */}
+          <Cgpa exams={exams} compact={seating?.state === "published"} />
+          <Semesters semesters={exams.semesters.map(semesterView)} />
         </>
       ) : (
-        <div className={`${ui.card} ${ui.empty}`}>
+        <div className={`${ui.card} ${ui.empty} ${styles.block}`}>
           <div className={ui.emptyArt} aria-hidden="true">
             <BellMark />
           </div>
@@ -65,22 +59,105 @@ export default async function ExamsPage() {
   );
 }
 
-function Seating({ seating, now }: { seating: Exams["seating"]; now: Date }) {
-  if (!seating) return null;
-  if (seating.state === "none") {
+function statusLine(seating: NonNullable<Exams["seating"]>, now: Date): string {
+  const checked = `checked ${ago(new Date(seating.checkedAt), now)}`;
+  return seating.state === "published"
+    ? `Your exam seating plan is out, ${checked}`
+    : `No seating plan yet, you’ll get an alert when it’s published, ${checked}`;
+}
+
+/** What the semester list shows, worded here so the client gets plain strings. */
+function semesterView(s: ResultSemester): SemesterView {
+  return {
+    label: s.label,
+    gpa: s.gpa !== null ? formatGpa(s.gpa) : null,
+    cgpa: s.cgpa !== null ? formatGpa(s.cgpa) : null,
+    courses: s.courses.map((c) => ({ title: c.title, credits: c.creditHours, grade: c.grade })),
+  };
+}
+
+/* ---------- CGPA: the only card ---------- */
+
+/** Credit hours of every graded course, or null when any graded course's credits aren't known (never a guess). */
+function gradedCredits(semesters: ResultSemester[]): number | null {
+  const graded = semesters.flatMap((s) => s.courses).filter((c) => c.grade !== null);
+  if (graded.length === 0 || graded.some((c) => c.creditHours === null)) return null;
+  return graded.reduce((sum, c) => sum + (c.creditHours ?? 0), 0);
+}
+
+function Cgpa({ exams, compact }: { exams: Exams; compact: boolean }) {
+  const latest = exams.semesters.find((s) => s.gpa !== null);
+  const credits = gradedCredits(exams.semesters);
+  if (compact) {
+    // Phrases never break inside ("Spring-2026", "53 credits"); lines wrap only between them.
+    const stats = [latest ? `${latest.label} GPA ${formatGpa(latest.gpa!)}` : null, credits !== null ? `${credits} credits` : null].filter((x): x is string => x !== null);
     return (
-      <section id="seating" className={`${ui.card} ${styles.seatingQuiet} rise`} style={{ ["--i" as string]: 1 }} aria-label="Exam seating plan">
-        <p className={ui.rowTitle}>No seating plan yet</p>
-        <p className={ui.rowSub}>You&apos;ll get an alert the moment the CMS publishes yours. Looked {ago(new Date(seating.checkedAt), now)}.</p>
+      <section className={`${styles.cgpaBar} ${styles.blockTight} rise`} style={{ ["--i" as string]: 2 }} aria-label="Your CGPA">
+        <p className={styles.barValue}>
+          <span className={ui.label}>CGPA</span>
+          <span className={styles.barNumber}>{exams.cgpa ? formatGpa(exams.cgpa.value) : "–"}</span>
+        </p>
+        <p className={styles.barDetails}>
+          <span>
+            {exams.cgpa ? (
+              <>
+                out of 4.00, <span className={styles.nowrap}>after {exams.cgpa.after}</span>
+              </>
+            ) : (
+              "Shows up once a result is posted"
+            )}
+          </span>
+          {stats.length > 0 ? (
+            <span>
+              {stats.map((t, i) => (
+                <span key={t}>
+                  {i > 0 ? " · " : null}
+                  <span className={styles.nowrap}>{t}</span>
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </p>
       </section>
     );
   }
   return (
-    <section id="seating" className={`${ui.section} print-area rise`} style={{ ["--i" as string]: 1 }} aria-labelledby="seating-title">
-      <div className={styles.seatingHead}>
-        <h2 id="seating-title" className={ui.sectionTitle}>
-          Exam seating plan
-        </h2>
+    <section className={`${ui.card} ${styles.cgpa} ${styles.block} rise`} style={{ ["--i" as string]: 2 }} aria-label="Your CGPA">
+      <p className={ui.label}>CGPA</p>
+      <p className={styles.big}>{exams.cgpa ? formatGpa(exams.cgpa.value) : "–"}</p>
+      <p className={styles.muted}>{exams.cgpa ? `out of 4.00, after ${exams.cgpa.after}` : "Shows up once your first semester’s result is posted"}</p>
+      {latest || credits !== null ? (
+        <dl className={styles.stats}>
+          {latest ? (
+            <div className={styles.stat}>
+              <dt>{latest.label} GPA</dt>
+              <dd>{formatGpa(latest.gpa!)}</dd>
+            </div>
+          ) : null}
+          {credits !== null ? (
+            <div className={styles.stat}>
+              <dt>Graded credits</dt>
+              <dd>{credits}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
+    </section>
+  );
+}
+
+/* ---------- The seating plan, once it is out ---------- */
+
+function SeatingPlan({ seating, now }: { seating: NonNullable<Exams["seating"]>; now: Date }) {
+  return (
+    <section id="seating" className={`${styles.plan} ${styles.block} print-area rise`} style={{ ["--i" as string]: 1 }} aria-labelledby="seating-title">
+      <div className={styles.planHead}>
+        <div>
+          <p className={styles.planKicker}>Exam seating plan</p>
+          <h2 id="seating-title" className={styles.planTitle}>
+            Your rooms and seats
+          </h2>
+        </div>
         <div className={`${styles.actions} no-print`}>
           {seating.tables.length > 0 ? <SavePlanButton /> : null}
           <a className={`${ui.btn} ${ui.small}`} href={CMS_LOGIN_URL} target="_blank" rel="noopener noreferrer">
@@ -91,14 +168,10 @@ function Seating({ seating, now }: { seating: Exams["seating"]; now: Date }) {
       {seating.tables.length > 0 ? (
         seating.tables.map((t, i) => <PlanTable key={`${t.caption ?? ""}-${i}`} t={t} />)
       ) : (
-        <div className={`${ui.card} ${ui.cardPad}`}>
-          <p className={ui.rowTitle}>Your plan is out</p>
-          <p className={ui.rowSub}>We couldn&apos;t lay it out here, so open it on the CMS: Exams, then Exam Seating Plan.</p>
-        </div>
+        <p className={styles.muted}>We couldn&apos;t lay your plan out here. Open it on the CMS: Exams, then Exam Seating Plan.</p>
       )}
-      <p className={ui.footnote}>
-        As your CMS showed it {seating.publishedAt ? `since ${ago(new Date(seating.publishedAt), now)}` : ""}, checked {ago(new Date(seating.checkedAt), now)}. Always confirm on
-        the notice board on the day.
+      <p className={styles.planNote}>
+        As your CMS showed it{seating.publishedAt ? ` since ${ago(new Date(seating.publishedAt), now)}` : ""}. Always confirm on the notice board on the day.
       </p>
     </section>
   );
@@ -106,7 +179,7 @@ function Seating({ seating, now }: { seating: Exams["seating"]; now: Date }) {
 
 function PlanTable({ t }: { t: SeatingPlanTable }) {
   return (
-    <div className={`${ui.card} ${styles.tableCard}`}>
+    <div className={styles.planTable}>
       {t.caption ? <p className={styles.caption}>{t.caption}</p> : null}
       <div className={styles.scroll}>
         <table className={styles.table}>
@@ -132,32 +205,6 @@ function PlanTable({ t }: { t: SeatingPlanTable }) {
           </tbody>
         </table>
       </div>
-    </div>
-  );
-}
-
-function SemesterCard({ s }: { s: ResultSemester }) {
-  const posted = s.gpa !== null;
-  return (
-    <div className={`${ui.card} ${styles.semester}`}>
-      <div className={styles.semesterTop}>
-        <span className={ui.rowTitle}>{s.label}</span>
-        <span className={`${ui.pill} ${posted ? ui.pillBrand : ""}`}>{posted ? `GPA ${formatGpa(s.gpa!)}` : "Not posted yet"}</span>
-      </div>
-      {s.courses.length > 0 ? (
-        <ol className={styles.courses}>
-          {s.courses.map((c, i) => (
-            <li key={`${c.code}-${i}`} className={styles.courseRow}>
-              <span className={`${ui.rowSub} ${ui.clamp2}`}>
-                {c.title}
-                {c.creditHours ? <span className={styles.credits}> · {c.creditHours} cr</span> : null}
-              </span>
-              <span className={c.grade ? styles.grade : styles.gradeWaiting}>{c.grade ?? "–"}</span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      {s.cgpa !== null ? <p className={ui.rowSub}>CGPA after this semester: {formatGpa(s.cgpa)}</p> : null}
     </div>
   );
 }
