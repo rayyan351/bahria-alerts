@@ -1,5 +1,5 @@
 import {
-  classmatesToRead, diffAttendance, diffItems, diffResults, keyResults, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
+  classmatesToRead, diffAttendance, diffItems, diffResults, keyResults, markEventOf, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
   nextAfterClassCheck, observeQuiz, pickFallbackCarrier, pickScouts, pktDay, planAccountRuns, planReminders, scheduleFromCredits, scheduleFromSlots,
   slotsForCourse, watchGroups, type AccountRun, type CourseSchedule, type ItemType, type ObservedItem, type PersonalEvent, type WatchStudent,
 } from "@bahria-alerts/core";
@@ -431,11 +431,7 @@ async function watchMarks(deps: CycleDeps, result: CycleResult, problem: Problem
   const students: WatchStudent[] = accounts.map((a) => ({
     userId: a.userId,
     slots: slots.filter((s) => s.userId === a.userId),
-    marks: marks.flatMap((m) =>
-      m.userId === a.userId && typeof m.payload.courseCode === "string"
-        ? [{ courseCode: m.payload.courseCode, createdAt: m.createdAt, presentDelta: Number(m.payload.presentDelta) || 0, absentDelta: Number(m.payload.absentDelta) || 0 }]
-        : [],
-    ),
+    marks: marks.flatMap((m) => (m.userId === a.userId ? (markEventOf(m.payload, m.createdAt) ?? []) : [])),
     attendanceCheckedAt: checkedAt.get(a.userId) ?? null,
   }));
 

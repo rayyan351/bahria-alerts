@@ -1,4 +1,4 @@
-import { markFor, nextClassDay, pktDay, sittingsOn, type AttendanceState, type MarkEvent, type Sitting, type SittingMark } from "@bahria-alerts/core";
+import { markEventOf, markFor, nextClassDay, pktDay, sittingsOn, type AttendanceState, type MarkEvent, type Sitting, type SittingMark } from "@bahria-alerts/core";
 import { schema } from "@bahria-alerts/db";
 import { and, eq, gte } from "drizzle-orm";
 import { getAttendance } from "./attendance.js";
@@ -52,11 +52,7 @@ export async function getToday(deps: WebDeps, userId: string): Promise<Today> {
     getAttendance(deps, userId),
   ]);
 
-  const markEvents: MarkEvent[] = marks.flatMap((m) =>
-    typeof m.payload.courseCode === "string"
-      ? [{ courseCode: m.payload.courseCode, createdAt: m.createdAt, presentDelta: Number(m.payload.presentDelta) || 0, absentDelta: Number(m.payload.absentDelta) || 0 }]
-      : [],
-  );
+  const markEvents: MarkEvent[] = marks.flatMap((m) => markEventOf(m.payload, m.createdAt) ?? []);
   const allowanceOf = new Map(attendance.courses.map((c) => [c.code, { state: c.state, leftHours: c.leftHours, classesLeft: c.classesLeft, overByHours: c.overByHours }]));
 
   const toClass = (s: Sitting, dayStart: Date, mark: SittingMark | null): TodayClass => ({

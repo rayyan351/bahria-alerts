@@ -1,4 +1,5 @@
 import { formatHours } from "./attendance.js";
+import { attendanceChangeOf } from "./personal.js";
 import { formatDeadline, formatTimeLeft } from "./format.js";
 
 /*
@@ -103,12 +104,24 @@ export function describeEvent(event: DescribableEvent, opts: DescribeOptions): A
       return { icon: "🚨", glyph: "urgent", tone: "urgent", label: `Due ${deadline ? formatTimeLeft(deadline, opts.now) : "soon"}`, course, headline: title, detail: deadline ? `Due ${formatDeadline(deadline)}` : null };
 
     case "attendance_marked": {
-      const present = n(p.presentDelta);
-      const absent = n(p.absentDelta);
+      const c = attendanceChangeOf(p);
       const pct = typeof p.percentage === "number" ? p.percentage : null;
-      const onlyAbsent = absent > 0 && present <= 0;
-      const label = onlyAbsent ? "Marked absent" : present > 0 && absent <= 0 ? "Marked present" : "Attendance updated";
-      const change = [present > 0 ? `+${hours(present)} present` : null, absent > 0 ? `+${hours(absent)} absent` : null].filter(Boolean).join(", ");
+      const marked = c.markedPresent + c.markedAbsent > 0;
+      const corrected = c.toPresent + c.toAbsent > 0;
+      // Worse news only: nothing went the student's way (no present hours, new or switched).
+      const onlyAbsent = c.markedAbsent + c.toAbsent > 0 && c.markedPresent + c.toPresent <= 0;
+      const label = !marked
+        ? "Attendance corrected"
+        : corrected || (c.markedPresent > 0 && c.markedAbsent > 0)
+          ? "Attendance updated"
+          : c.markedAbsent > 0 ? "Marked absent" : "Marked present";
+      const change = [
+        c.markedPresent > 0 ? `+${hours(c.markedPresent)} present` : null,
+        c.markedAbsent > 0 ? `+${hours(c.markedAbsent)} absent` : null,
+        c.toPresent > 0 ? `${hours(c.toPresent)} changed from absent to present` : null,
+        c.toAbsent > 0 ? `${hours(c.toAbsent)} changed from present to absent` : null,
+        c.removedHours > 0 ? `${hours(c.removedHours)} taken off` : null,
+      ].filter(Boolean).join(", ");
       const courseName = s(p.courseTitle) || s(p.courseCode);
       // Newer alerts know the course's semester allowance (25% of its hours over 16 weeks).
       if (typeof p.allowedAbsentHours === "number") {

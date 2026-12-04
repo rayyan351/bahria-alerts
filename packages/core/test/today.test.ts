@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markFor, nextAfterClassCheck, nextClassDay, nextPersonalCheckAt, pktDay, sittingsOn, type ClassSlot } from "../src/index.js";
+import { markEventOf, markFor, nextAfterClassCheck, nextClassDay, nextPersonalCheckAt, pktDay, sittingsOn, type ClassSlot } from "../src/index.js";
 
 // Times are Pakistan time (UTC+5). Mon 16 Nov 2026.
 const at = (iso: string) => new Date(`${iso}+05:00`);
@@ -12,6 +12,19 @@ const slot = (weekDay: number, start: string, minutes: number, courseCode: strin
 const slots = [slot(1, "11:30", 60, "GSC 121", "Linear Algebra"), slot(1, "08:30", 180, "CSL 221", "DSA Lab"), slot(1, "12:30", 60, "GSC 121", "Linear Algebra"), slot(4, "11:30", 60, "GSC 121", "Linear Algebra")];
 
 describe("the student's day", () => {
+  it("a correction re-splits a class that was marked, but never marks one by itself", () => {
+    const la = sittingsOn(slots, 1).find((s) => s.startMinute === 11 * 60 + 30)!;
+    const todays = sittingsOn(slots, 1);
+    const midnight = at("2026-11-16T00:00:00");
+    const absent = { courseCode: "GSC 121", createdAt: at("2026-11-16T12:45:00"), presentDelta: 0, absentDelta: 1 };
+    const fixed = { courseCode: "GSC 121", createdAt: at("2026-11-16T12:50:00"), presentDelta: 0, absentDelta: 0, toPresent: 1 };
+    expect(markFor(la, todays, [absent, fixed], midnight)).toEqual({ state: "present", presentHours: 1, absentHours: 0 });
+    expect(markFor(la, todays, [fixed], midnight).state).toBe("unmarked");
+    expect(markEventOf({ courseCode: "GSC 121", presentDelta: 1, absentDelta: -1, markedPresent: 0, markedAbsent: 0, toPresent: 1, toAbsent: 0 }, midnight))
+      .toMatchObject({ presentDelta: 0, absentDelta: 0, toPresent: 1 });
+    expect(markEventOf({ courseCode: "GSC 121", presentDelta: 1, absentDelta: 0 }, midnight)).toMatchObject({ presentDelta: 1, absentDelta: 0, toPresent: 0 });
+  });
+
   it("knows the Pakistan weekday and minute, whatever the server's zone", () => {
     expect(pktDay(at("2026-11-16T00:10:00"))).toMatchObject({ weekDay: 1, minute: 10 });
     expect(pktDay(at("2026-11-15T23:50:00"))).toMatchObject({ weekDay: 7, minute: 23 * 60 + 50 });

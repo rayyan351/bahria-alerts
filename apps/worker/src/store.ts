@@ -222,7 +222,7 @@ export async function recordEvent(tx: Conn, e: NewEvent, opts: { skipUserIds?: s
     .insert(events)
     .values({
       kind: e.kind, audience: e.audience, userId: e.audience === "personal" ? (e.userId ?? null) : null,
-      courseId: e.courseId ?? null, itemId: e.itemId ?? null, payload: e.payload, dedupeKey: e.dedupeKey ?? null,
+      courseId: e.courseId ?? null, itemId: e.itemId ?? null, payload: pgSafe(e.payload), dedupeKey: e.dedupeKey ?? null,
       ...(e.createdAt ? { createdAt: e.createdAt } : {}),
     })
     .onConflictDoNothing({ target: events.dedupeKey })
@@ -245,6 +245,23 @@ export async function recordEvent(tx: Conn, e: NewEvent, opts: { skipUserIds?: s
 
 // ---------- items ----------
 
+/**
+ * Postgres refuses U+0000 in text and jsonb, and one such character fails the whole check. The parsers
+ * already drop control characters; this is the last line of defence for anything portal-derived.
+ */
+const NUL = / /g;
+export function pgSafe<T>(value: T): T {
+  if (typeof value === "string") return value.replace(NUL, "") as T;
+  if (Array.isArray(value)) return value.map(pgSafe) as T;
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [pgSafe(k), pgSafe(v)])) as T;
+  }
+  return value;
+}
+const safeItem = (item: ObservedItem): ObservedItem => ({
+  ...item, key: pgSafe(item.key), title: pgSafe(item.title), matchHint: pgSafe(item.matchHint), data: pgSafe(item.data),
+});
+
 export async function loadStoredItems(tx: Conn, courseId: string, type: ItemType): Promise<StoredItem[]> {
   const rows = await tx.select().from(items).where(and(eq(items.courseId, courseId), eq(items.type, type)));
   return rows.map((r) => ({
@@ -262,7 +279,8 @@ export async function applyDiff(tx: Conn, course: Course, type: ItemType, stored
     await tx.update(items).set({ missingCount: miss.missingCount, removedAt: miss.removed ? now : null }).where(eq(items.id, miss.id));
   }
 
-  for (const { id, item } of diff.updates) {
+  for (const { id, item: observed } of diff.updates) {
+    const item = safeItem(observed);
     await tx
       .update(items)
       .set({ key: item.key, title: item.title, matchHint: item.matchHint, deadlineAt: item.deadlineAt, data: item.data, lastSeenAt: now, missingCount: 0, removedAt: null })
@@ -274,7 +292,7 @@ export async function applyDiff(tx: Conn, course: Course, type: ItemType, stored
     const inserted = await tx
       .insert(items)
       .values(
-        diff.inserts.map((item) => ({
+        diff.inserts.map(safeItem).map((item) => ({
           courseId: course.id, type, key: item.key, title: item.title, matchHint: item.matchHint, deadlineAt: item.deadlineAt,
           data: item.data, firstSeenAt: now, lastSeenAt: now,
         })),

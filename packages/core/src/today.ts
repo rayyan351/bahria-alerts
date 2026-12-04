@@ -4,6 +4,8 @@
  * Pure: callers pass the clock.
  */
 
+import { attendanceChangeOf } from "./personal.js";
+
 const PKT_OFFSET_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
@@ -73,8 +75,19 @@ export function nextClassDay(slots: ClassSlot[], now: Date): { daysAhead: number
 export interface MarkEvent {
   courseCode: string;
   createdAt: Date;
+  /** Hours of newly marked classes (not the raw change: a correction moves hours without marking a class). */
   presentDelta: number;
   absentDelta: number;
+  /** Hours the teacher switched to present / to absent. */
+  toPresent?: number;
+  toAbsent?: number;
+}
+
+/** A stored attendance alert as a MarkEvent; null when it names no course. */
+export function markEventOf(payload: Record<string, unknown>, createdAt: Date): MarkEvent | null {
+  if (typeof payload.courseCode !== "string") return null;
+  const c = attendanceChangeOf(payload);
+  return { courseCode: payload.courseCode, createdAt, presentDelta: c.markedPresent, absentDelta: c.markedAbsent, toPresent: c.toPresent, toAbsent: c.toAbsent };
 }
 
 export type MarkState = "present" | "absent" | "mixed" | "unmarked";
@@ -95,6 +108,7 @@ export function markFor(sitting: Sitting, todays: Sitting[], events: MarkEvent[]
   const sameDay = todays.filter((t) => t.courseCode && t.courseCode === sitting.courseCode).sort((a, b) => a.startMinute - b.startMinute);
   let present = 0;
   let absent = 0;
+  let switched = 0; // + hours to present, - hours to absent
   if (sitting.courseCode) {
     for (const e of events) {
       if (e.courseCode !== sitting.courseCode) continue;
@@ -104,7 +118,19 @@ export function markFor(sitting: Sitting, todays: Sitting[], events: MarkEvent[]
       if (owner && owner.startMinute !== sitting.startMinute) continue;
       present += Math.max(0, e.presentDelta);
       absent += Math.max(0, e.absentDelta);
+      switched += (e.toPresent ?? 0) - (e.toAbsent ?? 0);
     }
+  }
+  // A correction found after this class started fixes this class only if it was marked; on its own it
+  // may be about any earlier class, so it never makes this one count as marked.
+  if (switched > 0) {
+    const moved = Math.min(switched, absent);
+    absent -= moved;
+    present += moved;
+  } else if (switched < 0) {
+    const moved = Math.min(-switched, present);
+    present -= moved;
+    absent += moved;
   }
   const state: MarkState = present > 0 && absent > 0 ? "mixed" : present > 0 ? "present" : absent > 0 ? "absent" : "unmarked";
   return { state, presentHours: present, absentHours: absent };

@@ -46,21 +46,32 @@ export function parseSemesterCode(code: string): Semester | null {
   return { code, year, term, label: `${term}-${year}` };
 }
 
+/** Printable text only: no control characters (U+0000 breaks Postgres) and no U+FFFD from invalid UTF-8. */
+const PRINTABLE = /^[^\p{Cc}\p{Cs}�]*$/u;
+const STANDARD_BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
 /**
- * Download links look like `Download.php?k=<base64>`, where the decoded value is
- * "<student id>,<today's date>,<type>,<n>,<file name>,<path>". The key changes daily and
- * contains the viewer's student id, so it must NEVER be stored or shared.
- * We only extract the file name, which is stable and identifies the uploaded file.
+ * Until 17 Nov 2026, download links were `Download.php?k=<base64>`, decoding to
+ * "<student id>,<today's date>,<type>,<n>,<file name>,<path>". The key contains the viewer's student
+ * id, so it must NEVER be stored or shared: only the file name is kept.
+ *
+ * Since then the key is an opaque token that names no file, and decoding it gives random bytes. Those
+ * must never pass for a file name (a stray ".J" at the end once did: false "file updated" alerts, and a
+ * NUL byte that stopped a check), so a key counts only if it decodes to exactly the old shape.
  */
 export function fileNameFromDownloadHref(href: string | undefined): string | null {
   if (!href) return null;
   const match = href.match(/[?&]k=([^&]+)/);
   if (!match) return null;
   try {
-    const decoded = Buffer.from(decodeURIComponent(match[1]!), "base64").toString("utf8");
+    const key = decodeURIComponent(match[1]!);
+    if (!STANDARD_BASE64.test(key)) return null;
+    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(key, "base64"));
+    if (!PRINTABLE.test(decoded)) return null;
     const parts = decoded.split(",");
-    const fileName = parts[4]?.trim();
-    return fileName && /\.[a-z0-9]{1,6}$/i.test(fileName) ? fileName : null;
+    if (parts.length < 6 || !/^\d+$/.test(parts[0]!.trim())) return null;
+    const fileName = parts[4]!.trim();
+    return fileName.length <= 255 && /\.[a-z0-9]{1,6}$/i.test(fileName) ? fileName : null;
   } catch {
     return null;
   }

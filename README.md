@@ -29,7 +29,7 @@ Live at [bahria-alerts.vercel.app](https://bahria-alerts.vercel.app). Students s
 
 ## Stack
 
-TypeScript, pnpm workspaces, Node.js 22+, Postgres (Neon) with Drizzle, Next.js 16, web push (VAPID), Resend, Kotlin + Glance + WorkManager. **258 tests** (Vitest with in-memory Postgres and a mocked portal: no network or database server needed).
+TypeScript, pnpm workspaces, Node.js 22+, Postgres (Neon) with Drizzle, Next.js 16, web push (VAPID), Resend, Kotlin + Glance + WorkManager. **268 tests** (Vitest with in-memory Postgres and a mocked portal: no network or database server needed).
 
 ## Security
 

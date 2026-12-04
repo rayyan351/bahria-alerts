@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { attendanceOutlook, describeEvent, diffAttendance, formatHours, scheduleFromCredits, scheduleFromSlots, slotsForCourse } from "../src/index.js";
+import {
+  attendanceOutlook, describeEvent, diffAttendance, formatHours, scheduleFromCredits, scheduleFromSlots, slotsForCourse, splitAttendanceChange,
+} from "../src/index.js";
 
 const h = (presentHours: number, absentHours: number) => ({ presentHours, absentHours, totalHours: presentHours + absentHours });
 const weekly = (weeklyHours: number, sessionHours: number | null = null) => ({ weeklyHours, sessionHours, source: "timetable" as const });
@@ -99,9 +101,62 @@ describe("attendance alerts", () => {
     expect(describeEvent(over!, { now, attendanceWarnBelow: 75 }).detail).toContain("more than the 12 hours allowed");
   });
 
+  it("an old alert (raw deltas only) reads as before", () => {
+    const line = describeEvent({ kind: "attendance_marked", payload: { courseTitle: "LA", presentDelta: 1.5, absentDelta: 0, presentHours: 27, totalHours: 30 } }, { now, attendanceWarnBelow: 75 });
+    expect(line).toMatchObject({ label: "Marked present", headline: "+1.5 h present", tone: "good" });
+  });
+
   it("without a schedule, just the hours (no misleading 75% verdict)", () => {
     const [e] = diffAttendance(prev, [row(4.5)], { baseline: false });
     expect(e!.payload).not.toHaveProperty("allowedAbsentHours");
     expect(describeEvent(e!, { now, attendanceWarnBelow: 75 }).detail).toBe("Now 20 h of 24.5 h.");
+  });
+});
+
+describe("attendance corrections", () => {
+  const now = new Date("2026-12-03T10:00:00Z");
+  const opts = { now, attendanceWarnBelow: 75 };
+  const coal = (presentHours: number, absentHours: number) => ({
+    courseCode: "CEN 323", courseTitle: "Computer Organization & Assembly Language", offeredCourseTitle: "COAL", creditHours: 2, classSection: "A",
+    presentHours, absentHours, totalHours: presentHours + absentHours, percentage: null,
+  });
+  const snap = (presentHours: number, absentHours: number) => ({ ...coal(presentHours, absentHours), percentage: null });
+  const schedules = new Map([["CEN 323", weekly(2, 2)]]);
+
+  it("split raw changes into new marks and switched marks, reading in as little correction as possible", () => {
+    expect(splitAttendanceChange(2, 0)).toEqual({ markedPresent: 2, markedAbsent: 0, toPresent: 0, toAbsent: 0, removedHours: 0 });
+    expect(splitAttendanceChange(2, -2)).toEqual({ markedPresent: 0, markedAbsent: 0, toPresent: 2, toAbsent: 0, removedHours: 0 });
+    expect(splitAttendanceChange(-1.5, 1.5)).toEqual({ markedPresent: 0, markedAbsent: 0, toPresent: 0, toAbsent: 1.5, removedHours: 0 });
+    expect(splitAttendanceChange(4, -2)).toEqual({ markedPresent: 2, markedAbsent: 0, toPresent: 2, toAbsent: 0, removedHours: 0 });
+    expect(splitAttendanceChange(1, -3)).toEqual({ markedPresent: 0, markedAbsent: 0, toPresent: 1, toAbsent: 0, removedHours: 2 });
+    expect(splitAttendanceChange(0.1 + 0.2 - 0.3, 0)).toEqual({ markedPresent: 0, markedAbsent: 0, toPresent: 0, toAbsent: 0, removedHours: 0 });
+  });
+
+  it("the live case (3 Dec 2026): 2 hours switched to present, total unchanged, now gets its own alert", () => {
+    const [marked] = diffAttendance([snap(18, 6)], [coal(18, 8)], { baseline: false, schedules });
+    expect(describeEvent(marked!, opts).detail).toBe("You've used all 8 hours you can miss this semester. Don't miss any more classes. ⚠️");
+
+    const found = diffAttendance([snap(18, 8)], [coal(20, 6)], { baseline: false, schedules });
+    expect(found).toHaveLength(1);
+    expect(found[0]!.payload).toMatchObject({ presentDelta: 2, absentDelta: -2, markedPresent: 0, markedAbsent: 0, toPresent: 2, toAbsent: 0, leftHours: 2, classesLeft: 1 });
+    expect(describeEvent(found[0]!, opts)).toMatchObject({
+      icon: "✅", glyph: "present", tone: "good", label: "Attendance corrected", course: "Computer Organization & Assembly Language",
+      headline: "2 h changed from absent to present", detail: "Missed 6 hours of the 8 hours allowed this semester. 2 hours (1 class) left.",
+    });
+  });
+
+  it("a switch to absent is bad news", () => {
+    const [e] = diffAttendance([snap(20, 2)], [coal(18, 4)], { baseline: false, schedules });
+    expect(describeEvent(e!, opts)).toMatchObject({ icon: "❌", tone: "bad", label: "Attendance corrected", headline: "2 h changed from present to absent" });
+  });
+
+  it("a new class and a correction in one read are both told", () => {
+    const [e] = diffAttendance([snap(18, 6)], [coal(22, 4)], { baseline: false, schedules });
+    expect(describeEvent(e!, opts)).toMatchObject({ label: "Attendance updated", headline: "+2 h present, 2 h changed from absent to present", tone: "good" });
+  });
+
+  it("hours that only disappear send nothing (indistinguishable from a CMS hiccup)", () => {
+    expect(diffAttendance([snap(20, 6)], [coal(18, 6)], { baseline: false, schedules })).toEqual([]);
+    expect(diffAttendance([snap(20, 6)], [coal(20, 6)], { baseline: false, schedules })).toEqual([]);
   });
 });

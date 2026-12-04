@@ -2,7 +2,10 @@ export * from "./types.js";
 export { diffItems, REMOVE_AFTER_MISSES } from "./diff.js";
 export { observeAnnouncement, observeAssignment, observeLectureNote, observeQuiz } from "./observe.js";
 export { planReminders, type ReminderCandidate, type ReminderDraft } from "./reminders.js";
-export { diffAttendance, diffResults, keyResults, type AttendanceSnapshot, type PersonalEvent, type ResultSnapshot } from "./personal.js";
+export {
+  attendanceChangeOf, diffAttendance, diffResults, keyResults, splitAttendanceChange,
+  type AttendanceChange, type AttendanceSnapshot, type PersonalEvent, type ResultSnapshot,
+} from "./personal.js";
 export { formatDeadline, formatTimeLeft } from "./format.js";
 export { describeEvent, type AlertGlyph, type AlertLine, type AlertTone, type DescribableEvent, type DescribeOptions } from "./describe.js";
 export {
@@ -14,7 +17,7 @@ export {
   type AttendanceOutlook, type AttendanceState, type CourseSchedule, type TimetableSlot,
 } from "./attendance.js";
 export {
-  AFTER_CLASS_CHECK_MS, markFor, nextAfterClassCheck, nextClassDay, pktDay, sittingsOn,
+  AFTER_CLASS_CHECK_MS, markEventOf, markFor, nextAfterClassCheck, nextClassDay, pktDay, sittingsOn,
   type ClassSlot, type MarkEvent, type MarkState, type Sitting, type SittingMark,
 } from "./today.js";
 export {

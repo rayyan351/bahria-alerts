@@ -15,9 +15,55 @@ export interface PersonalEvent {
   payload: Record<string, unknown>;
 }
 
+/** How a course's hours moved between two reads of the CMS. */
+export interface AttendanceChange {
+  /** Hours of newly marked classes. */
+  markedPresent: number;
+  markedAbsent: number;
+  /** Hours whose mark the teacher switched (a correction): absent to present, and present to absent. */
+  toPresent: number;
+  toAbsent: number;
+  /** Hours taken off the record altogether. */
+  removedHours: number;
+}
+
+const EPS = 1e-6;
+const round = (h: number) => Math.round(h * 100) / 100;
+
 /**
- * Attendance was marked when a course's total hours went up. With the course's schedule, the alert
- * also says where the student stands for the semester (hours allowed, used, left).
+ * Splits raw present/absent changes into new marks and corrections, reading as little correction into
+ * them as possible: +2 present and -2 absent is 2 hours switched to present (total unchanged), while
+ * +4 present and -2 absent is 2 hours switched plus a new 2-hour class marked present.
+ */
+export function splitAttendanceChange(presentDelta: number, absentDelta: number): AttendanceChange {
+  const toPresent = presentDelta > EPS && absentDelta < -EPS ? Math.min(presentDelta, -absentDelta) : 0;
+  const toAbsent = absentDelta > EPS && presentDelta < -EPS ? Math.min(absentDelta, -presentDelta) : 0;
+  const present = presentDelta - toPresent + toAbsent;
+  const absent = absentDelta + toPresent - toAbsent;
+  const pos = (h: number) => (h > EPS ? round(h) : 0);
+  return { markedPresent: pos(present), markedAbsent: pos(absent), toPresent: round(toPresent), toAbsent: round(toAbsent), removedHours: round(pos(-present) + pos(-absent)) };
+}
+
+/** The change an attendance alert describes. Alerts from before corrections existed only ever added hours. */
+export function attendanceChangeOf(payload: Record<string, unknown>): AttendanceChange {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  if (typeof payload.markedPresent === "number" || typeof payload.markedAbsent === "number") {
+    return {
+      markedPresent: num(payload.markedPresent), markedAbsent: num(payload.markedAbsent),
+      toPresent: num(payload.toPresent), toAbsent: num(payload.toAbsent), removedHours: num(payload.removedHours),
+    };
+  }
+  return splitAttendanceChange(num(payload.presentDelta), num(payload.absentDelta));
+}
+
+/**
+ * An alert when a class is marked (new hours) or a mark is corrected (hours switched between present
+ * and absent, which leaves the total unchanged). Without the correction alerts, a student's last word
+ * could stay "you've used all your allowance" after the teacher fixed the mark.
+ *
+ * Hours that merely disappear, with nothing marked or switched, send nothing: that looks the same as a
+ * CMS hiccup, and the snapshot still takes the new numbers. With the course's schedule, the alert also
+ * says where the student stands for the semester (hours allowed, used, left).
  */
 export function diffAttendance(
   prev: AttendanceSnapshot[],
@@ -29,8 +75,10 @@ export function diffAttendance(
   const events: PersonalEvent[] = [];
   for (const row of next) {
     const old = before.get(row.courseCode);
-    const oldTotal = old?.totalHours ?? 0;
-    if (row.totalHours <= oldTotal) continue;
+    const presentDelta = round(row.presentHours - (old?.presentHours ?? 0));
+    const absentDelta = round(row.absentHours - (old?.absentHours ?? 0));
+    const change = splitAttendanceChange(presentDelta, absentDelta);
+    if (change.markedPresent + change.markedAbsent + change.toPresent + change.toAbsent <= 0) continue;
     const outlook = attendanceOutlook(row, opts.schedules?.get(row.courseCode) ?? null);
     const semester =
       outlook.allowedAbsentHours === null
@@ -41,8 +89,9 @@ export function diffAttendance(
       payload: {
         courseCode: row.courseCode,
         courseTitle: row.courseTitle,
-        presentDelta: row.presentHours - (old?.presentHours ?? 0),
-        absentDelta: row.absentHours - (old?.absentHours ?? 0),
+        presentDelta,
+        absentDelta,
+        ...change,
         presentHours: row.presentHours,
         absentHours: row.absentHours,
         totalHours: row.totalHours,

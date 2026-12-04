@@ -44,4 +44,25 @@ describe("fileNameFromDownloadHref", () => {
     expect(fileNameFromDownloadHref("Download.php?k=%%%")).toBeNull();
     expect(fileNameFromDownloadHref(`Download.php?k=${encodeURIComponent(btoa("1,2,3"))}`)).toBeNull();
   });
+
+  it("never reads a file name out of the opaque tokens the LMS has used since 17 Nov 2026", () => {
+    // Random bytes that happen to end in ".J" after the 4th comma, with a NUL inside: the shape that
+    // once produced a junk "file name", a false alert and a failed check.
+    const junk = Buffer.concat([Buffer.from([0x27, 0x3a, 0x45, 0x1e, 0xff, 0x00]), Buffer.from(",a,b,c,\u0000ÿx.J,p", "latin1")]);
+    expect(fileNameFromDownloadHref(`Download.php?k=${encodeURIComponent(junk.toString("base64"))}`)).toBeNull();
+    // Base64url tokens (the live format) and anything else not shaped like the old key.
+    expect(fileNameFromDownloadHref(`Download.php?k=A${"x-_9".repeat(21)}`)).toBeNull();
+    const notAStudent = Buffer.from("abc,2026-11-15,Assignment,0,notes.pdf,lms").toString("base64");
+    expect(fileNameFromDownloadHref(`Download.php?k=${encodeURIComponent(notAStudent)}`)).toBeNull();
+  });
+
+  it("never returns text with control characters, for any random key", () => {
+    for (let i = 0; i < 20_000; i++) {
+      const bytes = Buffer.from(Array.from({ length: 64 }, () => Math.floor(Math.random() * 256)));
+      // Plant the old shape's commas and an extension so only the strict checks stand in the way.
+      bytes.write("1,2,3,4,", 0, "latin1");
+      bytes.write(".pdf,x", 40, "latin1");
+      expect(fileNameFromDownloadHref(`Download.php?k=${encodeURIComponent(bytes.toString("base64"))}`) ?? "").toMatch(/^[^\p{Cc}�]*$/u);
+    }
+  });
 });
