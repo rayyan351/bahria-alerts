@@ -180,3 +180,24 @@ select {
     scroll-behavior: auto !important;
   }
 }
+
+/* "Save as PDF" on the Exams page prints the seating plan alone, on white. */
+@media print {
+  body:has(.print-area) * {
+    visibility: hidden;
+  }
+  body:has(.print-area) .print-area,
+  body:has(.print-area) .print-area * {
+    visibility: visible;
+  }
+  body:has(.print-area) .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    color: #111114;
+    background: #fff;
+  }
+  body:has(.print-area) .no-print {
+    display: none;
+  }
+}

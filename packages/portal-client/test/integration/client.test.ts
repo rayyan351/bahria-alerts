@@ -2,7 +2,8 @@ import { MockAgent } from "undici";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BahriaPortalClient } from "../../src/client.js";
 import { isPortalError, type PortalErrorCode } from "../../src/errors.js";
-import { cmsLoginPage, lmsPage } from "../helpers.js";
+import { isPortalUrl, MAX_BODY_BYTES } from "../../src/http/session.js";
+import { cmsLoginPage, lmsPage, readFixture } from "../helpers.js";
 
 /** Captured from the live CMS after a failed sign-in (15 Nov 2026). */
 const REAL_LOGIN_ERROR =
@@ -225,5 +226,59 @@ describe("CMS pages", () => {
 
     await client.signIn(CREDS);
     await expectCode(client.getAttendance(), "SESSION_EXPIRED");
+  });
+
+  it("reads the seating plan page: none yet, the way the live CMS says it", async () => {
+    mockSuccessfulLogin();
+    cms()
+      .intercept({ path: "/Sys/Student/ExamSeatingPlan/ExamSeats", method: "GET" })
+      .reply(302, "", { headers: { location: "/Sys/Student/Dashboard.aspx" } });
+    cms().intercept({ path: "/Sys/Student/Dashboard.aspx", method: "GET" }).reply(200, readFixture("cms/seating-none.html"));
+
+    await client.signIn(CREDS);
+    await expect(client.getExamSeating()).resolves.toEqual({ state: "none" });
+  });
+
+  it("reads semesters with GPA and CGPA from the results page", async () => {
+    mockSuccessfulLogin();
+    cms().intercept({ path: "/Sys/Student/Exams/ExamResult.aspx", method: "GET" }).reply(200, readFixture("cms/results.html"));
+
+    await client.signIn(CREDS);
+    const semesters = await client.getResultSemesters();
+    expect(semesters.map((s) => [s.label, s.gpa, s.cgpa])).toEqual([["Fall-2025", 3.17, 3.17], ["Spring-2026", 3.67, 3.37], ["Fall-2026", null, null]]);
+  });
+});
+
+describe("hardening", () => {
+  it("refuses a response bigger than the cap instead of reading it into memory", async () => {
+    mockSuccessfulLogin();
+    cms()
+      .intercept({ path: "/Sys/Student/Exams/ExamResult.aspx", method: "GET" })
+      .reply(200, "x".repeat(MAX_BODY_BYTES + 1))
+      .times(3);
+
+    await client.signIn(CREDS);
+    await expectCode(client.getResults(), "PORTAL_UNAVAILABLE");
+  });
+
+  it("never follows a redirect off the university's sites", async () => {
+    mockSuccessfulLogin();
+    cms()
+      .intercept({ path: "/Sys/Student/Exams/ExamResult.aspx", method: "GET" })
+      .reply(302, "", { headers: { location: "https://evil.example/steal" } })
+      .times(3);
+
+    await client.signIn(CREDS);
+    const err = await expectCode(client.getResults(), "PORTAL_UNAVAILABLE");
+    expect(JSON.stringify(err)).toContain("evil.example");
+  });
+
+  it("knows which URLs are the portal's", () => {
+    expect(isPortalUrl("https://cms.bahria.edu.pk/x")).toBe(true);
+    expect(isPortalUrl("https://lms.bahria.edu.pk/x")).toBe(true);
+    expect(isPortalUrl("http://cms.bahria.edu.pk/x")).toBe(false);
+    expect(isPortalUrl("https://bahria.edu.pk.evil.example/")).toBe(false);
+    expect(isPortalUrl("https://evilbahria.edu.pk/")).toBe(false);
+    expect(isPortalUrl("not a url")).toBe(false);
   });
 });

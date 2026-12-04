@@ -1,7 +1,8 @@
 import type { Dispatcher } from "undici";
 import { CMS_ORIGIN, CMS_PATHS, LMS_ORIGIN, LMS_PATHS, type PortalClientOptions } from "./config.js";
 import { isCmsLoginPage, isSurveyPage, loginToCms, type CmsCredentials } from "./cms/login.js";
-import { parseAttendance, parseResults, type CmsAttendanceRow, type CmsResultRow } from "./cms/parsers.js";
+import { parseAttendance, parseResultSemesters, type CmsAttendanceRow, type CmsResultRow, type CmsResultSemester } from "./cms/parsers.js";
+import { parseExamSeating, type CmsExamSeating } from "./cms/seating.js";
 import { parseTimetable, type CmsTimetable } from "./cms/timetable.js";
 import { PortalError } from "./errors.js";
 import { decodeLmsId } from "./parse/ids.js";
@@ -104,8 +105,19 @@ export class BahriaPortalClient {
   }
 
   async getResults(): Promise<CmsResultRow[]> {
+    return (await this.getResultSemesters()).flatMap((s) => s.courses);
+  }
+
+  /** The results page by semester: each semester's courses, GPA and CGPA. */
+  async getResultSemesters(): Promise<CmsResultSemester[]> {
     const res = await this.cmsGet(CMS_PATHS.results);
-    return parseResults(res.body);
+    return parseResultSemesters(res.body);
+  }
+
+  /** The student's exam seating plan, or `{ state: "none" }` while none is published. */
+  async getExamSeating(): Promise<CmsExamSeating> {
+    const res = await this.cmsGet(CMS_PATHS.examSeating);
+    return parseExamSeating(res);
   }
 
   // ---------- internals ----------

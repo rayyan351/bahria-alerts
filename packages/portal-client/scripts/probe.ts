@@ -40,8 +40,18 @@ async function main() {
     for (const a of attendance) {
       console.log(`  ${a.courseCode.padEnd(9)} ${a.courseTitle.slice(0, 45).padEnd(45)} ${a.presentHours}/${a.totalHours} h  ${a.percentage ?? "-"}%`);
     }
-    const results = await client.getResults();
+    const semesters = await client.getResultSemesters();
+    const results = semesters.flatMap((s) => s.courses);
     const pending = results.filter((r) => r.grade === null).length;
+    for (const s of semesters) {
+      console.log(`  ${s.label.padEnd(12)} GPA ${s.gpa?.toFixed(2) ?? "N/A"}  CGPA ${s.cgpa?.toFixed(2) ?? "N/A"}${s.summaryFound ? "" : "  (no GPA row!)"}`);
+    }
+    const seating = await client.getExamSeating();
+    console.log(
+      seating.state === "none"
+        ? "SEATING PLAN: none published"
+        : `SEATING PLAN: published, ${seating.tables.length} table(s), ${seating.tables.reduce((n, t) => n + t.rows.length, 0)} row(s)`,
+    );
     console.log(`\nRESULTS: ${results.length} course results across ${new Set(results.map((r) => r.tableIndex)).size} semesters, ${pending} not posted yet`);
   }
 

@@ -1,5 +1,5 @@
 import {
-  classmatesToRead, diffAttendance, diffItems, diffResults, keyResults, markEventOf, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
+  classmatesToRead, diffAttendance, diffItems, markEventOf, nextPersonalCheckAt, observeAnnouncement, observeAssignment, observeLectureNote,
   nextAfterClassCheck, observeQuiz, pickFallbackCarrier, pickScouts, pktDay, planAccountRuns, planReminders, scheduleFromCredits, scheduleFromSlots,
   slotsForCourse, watchGroups, type AccountRun, type CourseSchedule, type ItemType, type ObservedItem, type PersonalEvent, type WatchStudent,
 } from "@bahria-alerts/core";
@@ -7,6 +7,7 @@ import { schema, type Db } from "@bahria-alerts/db";
 import { isPortalError, type BahriaPortalClient, type CmsCredentials, type CmsTimetableClass, type PortalErrorCode } from "@bahria-alerts/portal-client";
 import { isVaultError, open } from "@bahria-alerts/vault";
 import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { seatingDue, syncResults, syncSeating } from "./exams.js";
 import type { Logger } from "./logger.js";
 import { flushDeliveries } from "./notifier/deliver.js";
 import type { Mailer } from "./notifier/mailer.js";
@@ -17,7 +18,7 @@ import {
   saveEnrollments, saveItemStatus, sectionIdsByTitle, setState, submittedBy, updateAccount, upsertCourse, type Account, type Course, type User,
 } from "./store.js";
 
-const { attendanceSnapshots, checkRuns, events, resultSnapshots, timetableClasses, widgetKeys } = schema;
+const { attendanceSnapshots, checkRuns, events, timetableClasses, widgetKeys } = schema;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 /** The timetable barely changes, so it is read at most once a day per student (one extra CMS page). */
@@ -26,7 +27,7 @@ export const TIMETABLE_EVERY_MS = 24 * HOUR;
 /** The parts of BahriaPortalClient the cycle uses. Tests pass a scripted fake. One instance = one student's session. */
 export type Portal = Pick<
   BahriaPortalClient,
-  "signIn" | "openLms" | "getLmsContext" | "getAssignments" | "getLectureNotes" | "getQuizzes" | "getAnnouncements" | "getAttendance" | "getResults" | "getTimetable"
+  "signIn" | "openLms" | "getLmsContext" | "getAssignments" | "getLectureNotes" | "getQuizzes" | "getAnnouncements" | "getAttendance" | "getResultSemesters" | "getTimetable" | "getExamSeating"
 >;
 
 export interface CycleDeps {
@@ -295,6 +296,27 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
     } catch (err) {
       await tolerated(err, `results:${label}`);
       personalOk = false;
+    }
+    // The seating plan never holds up the rest: a failure here is logged (and, for a changed page,
+    // emailed to the admin) but doesn't mark the visit as failed.
+    if (await seatingDue(deps, a.userId)) {
+      try {
+        const seating = await syncSeating(deps, portal, a.userId);
+        result.stats.events += seating.events;
+        result.stats.pagesRead += 1;
+        if (seating.unreadable) {
+          await adminAlert(
+            deps, "seating", "Bahria Alerts: a seating plan it can't read",
+            "A student's exam seating plan is published, but the page has no table the checker could read. They were alerted and told to open it on the CMS.\n\nThe seating plan parser needs an update (packages/portal-client/src/cms/seating.ts).",
+          );
+        }
+      } catch (err) {
+        const code = await tolerate(deps, a, err, `seating:${label}`, problem, result);
+        if (!code) {
+          if (!isPortalError(err)) throw err;
+          log.warn("Could not read the seating plan", { account: label, code: err.code });
+        }
+      }
     }
   }
 
@@ -680,20 +702,6 @@ async function syncAttendance(deps: CycleDeps, portal: Portal, userId: string): 
       }
     }
     return found;
-  });
-}
-
-async function syncResults(deps: CycleDeps, portal: Portal, userId: string): Promise<number> {
-  const rows = keyResults(await portal.getResults());
-  return deps.db.transaction(async (tx) => {
-    const prev = await tx.select().from(resultSnapshots).where(eq(resultSnapshots.userId, userId));
-    const found = diffResults(prev, rows, { baseline: prev.length === 0 });
-    for (const r of rows) {
-      const values = { courseCode: r.courseCode, courseTitle: r.courseTitle, grade: r.grade, updatedAt: deps.now() };
-      await tx.insert(resultSnapshots).values({ userId, resultKey: r.resultKey, ...values }).onConflictDoUpdate({ target: [resultSnapshots.userId, resultSnapshots.resultKey], set: values });
-    }
-    for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload });
-    return found.length;
   });
 }
 

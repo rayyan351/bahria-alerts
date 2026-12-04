@@ -1,0 +1,124 @@
+/* Exams: the seating plan when there is one, then the CGPA, then each semester's grades. */
+
+.summary {
+  display: grid;
+  gap: 6px;
+  padding: 22px;
+  border-radius: 28px;
+}
+
+.big {
+  margin-top: 4px;
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+
+.seatingQuiet {
+  display: grid;
+  gap: 4px;
+  padding: 16px 18px;
+}
+
+.seatingHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tableCard {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+
+.caption {
+  font-weight: 600;
+}
+
+/* Wide plans scroll inside their card, never the page. */
+.scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table th {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.semester {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+
+.semesterTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.courses {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.courseRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.credits {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.grade {
+  flex: none;
+  min-width: 2.5em;
+  font-weight: 700;
+  text-align: right;
+}
+
+.gradeWaiting {
+  flex: none;
+  min-width: 2.5em;
+  color: var(--text-2);
+  text-align: right;
+}

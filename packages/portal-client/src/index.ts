@@ -2,7 +2,8 @@ export { BahriaPortalClient } from "./client.js";
 export { CAMPUS, CMS_LOGIN_URL, type PortalClientOptions } from "./config.js";
 export { PortalError, isPortalError, type PortalErrorCode } from "./errors.js";
 export type { CmsCredentials } from "./cms/login.js";
-export type { CmsAttendanceRow, CmsResultRow } from "./cms/parsers.js";
+export type { CmsAttendanceRow, CmsResultRow, CmsResultSemester } from "./cms/parsers.js";
+export { SEATING_LIMITS, type CmsExamSeating, type SeatingTable } from "./cms/seating.js";
 export { parseTimetable, type CmsTimetable, type CmsTimetableClass } from "./cms/timetable.js";
 export type {
   LmsAnnouncement,

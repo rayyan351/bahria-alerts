@@ -46,7 +46,7 @@
   right: max(16px, env(safe-area-inset-right), calc(50% - var(--page-max) / 2 + 16px));
   bottom: max(22px, env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   height: 68px;
   padding: 6px;
@@ -97,6 +97,18 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
+}
+
+/* Five tabs on the narrowest phones (320 px): tighter, so "Attendance" still fits. */
+@media (max-width: 360px) {
+  .tabs {
+    gap: 2px;
+    padding: 5px;
+  }
+  .tabLabel {
+    font-size: 10px;
+    letter-spacing: -0.01em;
+  }
 }
 
 .dot {

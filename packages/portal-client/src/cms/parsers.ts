@@ -1,10 +1,12 @@
 import { load } from "cheerio";
+import { PortalError } from "../errors.js";
 import { cell, cleanText, readTable } from "../parse/table.js";
 
 /*
- * CMS parsers. Column names come from the live pages (15 Nov 2026; attendance re-checked 16 Nov 2026).
- * TODO(verify): the fixtures for these two pages are rebuilt from the observed structure,
- * not saved from the live HTML. Replace them with scrubbed real captures (see README).
+ * CMS parsers. Column names come from the live pages (15 Nov 2026; attendance re-checked 16 Nov 2026;
+ * results re-checked 4 Dec 2026, its fixture is a scrubbed real capture).
+ * TODO(verify): the attendance fixture is rebuilt from the observed structure, not saved from the
+ * live HTML. Replace it with a scrubbed real capture (see README).
  */
 
 export const ATTENDANCE_HEADERS = [
@@ -80,19 +82,54 @@ export interface CmsResultRow {
   gradePoints: number | null;
 }
 
-export function parseResults(html: string): CmsResultRow[] {
+/** One semester's table on the results page. Checked live on 4 Dec 2026. */
+export interface CmsResultSemester {
+  /** Position of the table on the page (0 = first, the oldest semester). */
+  position: number;
+  /** The table's caption, the semester: "Fall-2026". */
+  label: string;
+  /** The semester's GPA and the CGPA after it; null until posted ("N/A"). */
+  gpa: number | null;
+  cgpa: number | null;
+  /** False when the table had no "GPA: …, CGPA: …" row: then gpa and cgpa are null because they couldn't be read. */
+  summaryFound: boolean;
+  courses: CmsResultRow[];
+}
+
+/** The last row of each semester table: `<td colspan="8"><strong>GPA:</strong> 3.26, <strong>CGPA:</strong> 3.26</td>`. */
+const SUMMARY = /^GPA:\s*(\d+(?:\.\d+)?|N\/A)\s*,\s*CGPA:\s*(\d+(?:\.\d+)?|N\/A)$/i;
+const MAX_GPA = 4;
+
+function gradePointAverage(raw: string, what: string): number | null {
+  if (/^N\/A$/i.test(raw)) return null;
+  const value = Number(raw);
+  // A GPA outside 0-4 means the row no longer means what we think: never alert from it.
+  if (!Number.isFinite(value) || value < 0 || value > MAX_GPA) {
+    throw new PortalError("LAYOUT_CHANGED", `${what} out of range on the results page`, { page: "cms-results", value: raw });
+  }
+  return value;
+}
+
+export function parseResultSemesters(html: string): CmsResultSemester[] {
   const $ = load(html);
   const tables = $("table")
     .filter((_, t) => /Grade Points/i.test($(t).find("tr").first().text()))
     .toArray();
 
-  return tables.flatMap((t, tableIndex) => {
-    const { rows } = readTable($, $(t), RESULT_HEADERS, "cms-results");
-    return rows.map((row) => {
+  return tables.map((t, position) => {
+    const table = $(t);
+    const { rows } = readTable($, table, RESULT_HEADERS, "cms-results");
+    const summaryText = table
+      .find("tr")
+      .toArray()
+      .map((tr) => cleanText($(tr).text()))
+      .find((text) => SUMMARY.test(text));
+    const match = summaryText ? SUMMARY.exec(summaryText) : null;
+    const courses = rows.map((row) => {
       const grade = cleanText(cell($, row, 5).text());
       const points = cleanText(cell($, row, 6).text());
       return {
-        tableIndex,
+        tableIndex: position,
         courseCode: cleanText(cell($, row, 1).text()),
         courseTitle: cleanText(cell($, row, 2).text()),
         creditHours: toNumber(cleanText(cell($, row, 4).text())),
@@ -100,5 +137,18 @@ export function parseResults(html: string): CmsResultRow[] {
         gradePoints: points && points !== "N/A" ? toNumber(points) : null,
       };
     });
+    return {
+      position,
+      label: cleanText(table.children("caption").first().text()) || `Semester ${position + 1}`,
+      gpa: match ? gradePointAverage(match[1]!, "GPA") : null,
+      cgpa: match ? gradePointAverage(match[2]!, "CGPA") : null,
+      summaryFound: match !== null,
+      courses,
+    };
   });
+}
+
+/** Every course row on the results page, oldest semester first. */
+export function parseResults(html: string): CmsResultRow[] {
+  return parseResultSemesters(html).flatMap((s) => s.courses);
 }

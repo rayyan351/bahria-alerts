@@ -36,6 +36,8 @@ export function alertAction(kind: string): AlertAction | null {
   if (kind === "account_paused") return { label: "Sign in again", href: "/signin", external: false, primary: true };
   if (kind === "survey_lock") return { label: "Open the CMS", href: CMS_LOGIN_URL, external: true, primary: true };
   if (kind === "attendance_marked") return { label: "See your attendance", href: "/attendance", external: false, primary: false };
+  if (kind === "seating_plan") return { label: "See your seating plan", href: "/exams#seating", external: false, primary: true };
+  if (kind === "gpa_posted" || kind === "result_posted") return { label: "See your results", href: "/exams", external: false, primary: false };
   return null;
 }
 

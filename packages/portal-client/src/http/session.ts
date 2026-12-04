@@ -1,5 +1,5 @@
 import { CookieJar } from "tough-cookie";
-import { fetch, type Dispatcher } from "undici";
+import { fetch, type Dispatcher, type Response } from "undici";
 import { DEFAULT_OPTIONS, type PortalClientOptions } from "../config.js";
 import { PortalError } from "../errors.js";
 
@@ -13,6 +13,43 @@ export interface PageResponse {
 }
 
 const MAX_REDIRECTS = 8;
+/** No portal page is anywhere near this; anything bigger is refused rather than read into memory. */
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
+
+/** Redirects are followed only within the university's own sites, over HTTPS. */
+export function isPortalUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (u.hostname === "bahria.edu.pk" || u.hostname.endsWith(".bahria.edu.pk"));
+  } catch {
+    return false;
+  }
+}
+
+/** Reads a response body as UTF-8 text, refusing it once it passes `limit` bytes. */
+async function readCapped(res: Response, limit: number, url: string): Promise<string> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) {
+    await res.body?.cancel();
+    throw new PortalError("PORTAL_UNAVAILABLE", "Response too large", { url: redactUrl(url), bytes: declared });
+  }
+  if (!res.body) return "";
+  const decoder = new TextDecoder("utf-8");
+  const reader = res.body.getReader();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new PortalError("PORTAL_UNAVAILABLE", "Response too large", { url: redactUrl(url), bytes: size });
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Hide query-string values that may be tokens (e.g. the LMS sign-on `C=` parameter) before logging. */
@@ -115,8 +152,12 @@ export class PortalSession {
         const location = res.headers.get("location");
         await res.body?.cancel();
         if (!location) throw new PortalError("PORTAL_UNAVAILABLE", "Redirect without Location header", { url: redactUrl(url) });
+        const next = new URL(location, url).toString();
+        if (!isPortalUrl(next)) {
+          throw new PortalError("PORTAL_UNAVAILABLE", "Redirect away from the portal refused", { from: redactUrl(url), to: redactUrl(next) });
+        }
         referer = url;
-        url = new URL(location, url).toString();
+        url = next;
         // 301/302/303 after a POST become a GET, as browsers do.
         if (res.status !== 307 && res.status !== 308) {
           currentMethod = "GET";
@@ -125,7 +166,7 @@ export class PortalSession {
         continue;
       }
 
-      const text = await res.text();
+      const text = await readCapped(res, MAX_BODY_BYTES, url);
       if (res.status >= 500) {
         throw new PortalError("PORTAL_UNAVAILABLE", `Portal returned ${res.status}`, { url: redactUrl(url), status: res.status });
       }

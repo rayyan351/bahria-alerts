@@ -6,6 +6,10 @@ export {
   attendanceChangeOf, diffAttendance, diffResults, keyResults, splitAttendanceChange,
   type AttendanceChange, type AttendanceSnapshot, type PersonalEvent, type ResultSnapshot,
 } from "./personal.js";
+export {
+  currentCgpa, diffGpa, diffSeating, formatGpa,
+  type SeatingSnapshot, type SeatingState, type SemesterSummary,
+} from "./exams.js";
 export { formatDeadline, formatTimeLeft } from "./format.js";
 export { describeEvent, type AlertGlyph, type AlertLine, type AlertTone, type DescribableEvent, type DescribeOptions } from "./describe.js";
 export {

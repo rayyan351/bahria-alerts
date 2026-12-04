@@ -1,7 +1,7 @@
 import { schema, type DbHandle } from "@bahria-alerts/db";
 import { createTestDb } from "@bahria-alerts/db/testing";
 import {
-  PortalError, type CmsAttendanceRow, type CmsCredentials, type CmsResultRow, type CmsTimetableClass, type LmsAssignment, type LmsLectureNote, type PortalErrorCode,
+  PortalError, type CmsAttendanceRow, type CmsCredentials, type CmsExamSeating, type CmsResultRow, type CmsTimetableClass, type LmsAssignment, type LmsLectureNote, type PortalErrorCode,
 } from "@bahria-alerts/portal-client";
 import { generateVaultKeys, seal } from "@bahria-alerts/vault";
 import { eq } from "drizzle-orm";
@@ -42,6 +42,9 @@ interface FakeStudent {
   courses: string[];
   attendance: CmsAttendanceRow[];
   results: CmsResultRow[];
+  /** GPA and CGPA per semester; the results above go in the current semester. */
+  gpa: { label: string; gpa: number | null; cgpa: number | null }[];
+  seating: CmsExamSeating;
   /** Their class times, as the CMS timetable shows them. */
   timetable: CmsTimetableClass[];
   /** Assignment keys this student has submitted. */
@@ -68,7 +71,7 @@ class FakeWorld {
   opaque = false;
 
   student(enrollment: string, over: Partial<FakeStudent> = {}): FakeStudent {
-    const s: FakeStudent = { password: "pw", courses: [DSA, COAL], attendance: [], results: [], timetable: [], submitted: new Set(), ...over };
+    const s: FakeStudent = { password: "pw", courses: [DSA, COAL], attendance: [], results: [], gpa: [], seating: { state: "none" }, timetable: [], submitted: new Set(), ...over };
     this.students[normaliseEnrollment(enrollment)] = s;
     return s;
   }
@@ -130,7 +133,14 @@ class FakeSession implements Portal {
   async getQuizzes(_s: string, c: string) { this.world.hit(this.who, "getQuizzes", c); this.course(c); return []; }
   async getAnnouncements(_s: string, c: string) { this.world.hit(this.who, "getAnnouncements", c); this.course(c); return []; }
   async getAttendance() { this.world.hit(this.who, "getAttendance"); return this.me().attendance; }
-  async getResults() { this.world.hit(this.who, "getResults"); return this.me().results; }
+  async getResultSemesters() {
+    this.world.hit(this.who, "getResults");
+    const me = this.me();
+    const past = me.gpa.slice(0, -1).map((g, position) => ({ position, ...g, summaryFound: true, courses: [] }));
+    const current = me.gpa.at(-1) ?? { label: "Fall-2026", gpa: null, cgpa: null };
+    return [...past, { position: past.length, ...current, summaryFound: true, courses: me.results }];
+  }
+  async getExamSeating() { this.world.hit(this.who, "getExamSeating"); return this.me().seating; }
   async getTimetable() { this.world.hit(this.who, "getTimetable"); return { semester: "Fall-2026", classes: this.me().timetable }; }
 }
 
@@ -703,6 +713,77 @@ describe("reminders", () => {
   });
 });
 
+describe("exam pages: GPA and the seating plan", () => {
+  const plan = (seat: string): CmsExamSeating => ({
+    state: "published",
+    tables: [{ caption: "Final Examination Fall-2026", headers: ["Course", "Date", "Room", "Seat No."], rows: [["Linear Algebra", "12-Jan-2027", "Hall-A", seat]] }],
+    fingerprint: `fp-${seat}`,
+  });
+
+  it("a posted GPA is alerted to that student only, after a silent first read", async () => {
+    const saraId = await addStudent(SARA, "sara@example.com");
+    const sara = world.student(SARA, { gpa: [{ label: "Spring-2026", gpa: 2.79, cgpa: 3.01 }, { label: "Fall-2026", gpa: null, cgpa: null }] });
+    await cycle();
+    expect(mailer.take()).toEqual([]);
+
+    advance(2 * HOUR);
+    sara.gpa[1] = { label: "Fall-2026", gpa: 3.4, cgpa: 3.14 };
+    await cycle();
+    const mails = mailer.take();
+    expect(recipients(mails)).toEqual(["sara@example.com"]);
+    expect(mails[0]!.text).toContain("GPA posted");
+    expect(mails[0]!.text).toContain("GPA 3.40");
+    const rows = await handle.db.select().from(schema.resultSemesters).where(eq(schema.resultSemesters.userId, saraId)).orderBy(schema.resultSemesters.position);
+    expect(rows.map((r) => [r.label, r.gpa, r.cgpa])).toEqual([["Spring-2026", 2.79, 3.01], ["Fall-2026", 3.4, 3.14]]);
+
+    advance(2 * HOUR);
+    await cycle();
+    expect(mailer.take()).toEqual([]); // same GPA read back: nothing new
+  });
+
+  it("a seating plan is alerted once when it comes out, again only when it changes, and read at most every 3 hours", async () => {
+    await addStudent(SARA, "sara@example.com");
+    const sara = world.student(SARA);
+    await cycle();
+    expect(world.count("getExamSeating", SARA)).toBe(1);
+
+    advance(2 * HOUR);
+    sara.seating = plan("A-17");
+    await cycle();
+    expect(world.count("getExamSeating", SARA)).toBe(1); // read 2 hours ago: not due yet
+    expect(mailer.take()).toEqual([]);
+
+    advance(2 * HOUR);
+    await cycle();
+    let mails = mailer.take();
+    expect(recipients(mails)).toEqual(["sara@example.com"]);
+    expect(mails[0]!.text).toContain("Exam seating plan is out");
+    const [stored] = await handle.db.select().from(schema.examSeating).where(eq(schema.examSeating.fingerprint, "fp-A-17"));
+    expect(stored).toMatchObject({ state: "published", tables: [{ rows: [["Linear Algebra", "12-Jan-2027", "Hall-A", "A-17"]] }] });
+
+    advance(4 * HOUR);
+    await cycle();
+    expect(mailer.take()).toEqual([]);
+
+    advance(4 * HOUR);
+    sara.seating = plan("B-02");
+    await cycle();
+    mails = mailer.take();
+    expect(mails[0]!.text).toContain("Exam seating plan changed");
+  });
+
+  it("a broken seating plan page holds up nothing: attendance, results and the LMS still run, and the admin is told", async () => {
+    world.failures.getExamSeating = ["LAYOUT_CHANGED"];
+    const r = await cycle();
+    expect(r.status).toBe("partial"); // a page it couldn't read, like any other layout change
+    expect(world.count("getAttendance", OWNER)).toBe(1);
+    expect(world.count("getResults", OWNER)).toBe(1);
+    expect(world.count("getAssignments", OWNER)).toBeGreaterThan(0);
+    expect(r.stats.problems).toContain("LAYOUT_CHANGED@seating:owner");
+    expect(mailer.take().some((m) => m.subject.includes("a portal page changed"))).toBe(true);
+  });
+});
+
 describe("privacy and bookkeeping", () => {
   it("records every run", async () => {
     await cycle();
@@ -726,7 +807,8 @@ describe("privacy and bookkeeping", () => {
     const saraId = await addStudent(SARA, "sara@example.com");
     const sara = world.student(SARA, { attendance: [{ courseCode: "GSC 121", courseTitle: "LA", offeredCourseTitle: "LA", creditHours: 3, classSection: "A", presentHours: 1, absentHours: 0, totalHours: 1, percentage: 100 }] });
     world.assignments[COAL] = [assignment("9", "Lab 09", "2026-11-16T09:00:00+05:00")]; // due within a day: her submission is read
-    await cycle(); // enrollments, attendance snapshot and submission status exist now
+    await cycle(); // enrollments, attendance snapshot, results, seating plan and submission status exist now
+    expect(await handle.db.select().from(schema.examSeating).where(eq(schema.examSeating.userId, saraId))).toHaveLength(1);
     sara.password = "changed";
     advance(2 * HOUR);
     await cycle();
@@ -736,7 +818,7 @@ describe("privacy and bookkeeping", () => {
     await handle.db.insert(schema.pushSubscriptions).values({ userId: saraId, endpoint: "https://push.example/1", p256dh: "k", auth: "a" });
 
     await handle.db.delete(schema.users).where(eq(schema.users.id, saraId));
-    for (const table of [schema.portalAccounts, schema.enrollments, schema.itemStatus, schema.events, schema.deliveries, schema.pushSubscriptions, schema.attendanceSnapshots]) {
+    for (const table of [schema.portalAccounts, schema.enrollments, schema.itemStatus, schema.events, schema.deliveries, schema.pushSubscriptions, schema.attendanceSnapshots, schema.resultSnapshots, schema.resultSemesters, schema.examSeating]) {
       const rows = await handle.db.select().from(table).where(eq((table as typeof schema.enrollments).userId, saraId));
       expect(rows).toEqual([]);
     }

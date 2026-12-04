@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
@@ -235,9 +235,50 @@ export const resultSnapshots = pgTable(
     courseCode: text("course_code").notNull(),
     courseTitle: text("course_title").notNull(),
     grade: text("grade"),
+    /** The semester the course was taken in ("Fall-2026"), its credit hours and grade points. Null on rows saved before 4 Dec 2026. */
+    semester: text("semester"),
+    creditHours: real("credit_hours"),
+    gradePoints: doublePrecision("grade_points"),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.resultKey] })],
+);
+
+/** Each semester on a student's CMS results page: its GPA and the CGPA after it (null until posted). Personal. */
+export const resultSemesters = pgTable(
+  "result_semesters",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    position: integer("position").notNull(),
+    gpa: doublePrecision("gpa"),
+    cgpa: doublePrecision("cgpa"),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.label] }),
+    check("result_semesters_gpa_range", sql`(${t.gpa} IS NULL OR ${t.gpa} BETWEEN 0 AND 4) AND (${t.cgpa} IS NULL OR ${t.cgpa} BETWEEN 0 AND 4)`),
+  ],
+);
+
+/**
+ * A student's exam seating plan from the CMS, read generically (each table's caption, headers and
+ * cells as plain text) until a real published plan has been seen. Personal: shown only to them.
+ */
+export const examSeating = pgTable(
+  "exam_seating",
+  {
+    userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    /** none | published */
+    state: text("state").notNull(),
+    /** Hash of the plan's content; a new value means the plan changed. */
+    fingerprint: text("fingerprint"),
+    tables: jsonb("tables").$type<{ caption: string | null; headers: string[]; rows: string[][] }[]>().notNull().default([]),
+    /** When this plan (this fingerprint) was first seen. */
+    publishedAt: ts("published_at"),
+    checkedAt: ts("checked_at").notNull(),
+  },
+  (t) => [check("exam_seating_state", sql`${t.state} IN ('none', 'published')`)],
 );
 
 /**

@@ -5,6 +5,7 @@ import { generateVaultKeys, open } from "@bahria-alerts/vault";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Logger, SignInPortal, WebDeps } from "../src/server/deps.js";
+import { alertAction } from "../src/server/alerts.js";
 import * as api from "../src/server/routes.js";
 import { SESSION_COOKIE } from "../src/server/session.js";
 
@@ -432,6 +433,58 @@ describe("attendance", () => {
       minPercent: 75, semesterWeeks: 16, checkedAt: null, courses: [], counts: { safe: 0, edge: 0, over: 0, unknown: 0 },
     });
     expect((await api.attendance(req("GET", "/api/attendance"), deps, {})).status).toBe(401);
+  });
+});
+
+describe("exams", () => {
+  it("your CGPA, each semester's GPA and grades newest first, and your seating plan: yours only", async () => {
+    const sara = await signedIn();
+    const ali = await signedIn(ALI);
+    await handle.db.insert(schema.resultSemesters).values([
+      { userId: sara.userId, label: "Fall-2025", position: 0, gpa: 3.26, cgpa: 3.26 },
+      { userId: sara.userId, label: "Spring-2026", position: 1, gpa: 2.79, cgpa: 3.01 },
+      { userId: sara.userId, label: "Fall-2026", position: 2, gpa: null, cgpa: null },
+      { userId: ali.userId, label: "Fall-2025", position: 0, gpa: 4, cgpa: 4 },
+    ]);
+    const result = (userId: string, resultKey: string, semester: string | null, grade: string | null) => ({
+      userId, resultKey, courseCode: resultKey.split("#")[0]!, courseTitle: `${resultKey} title`, grade, semester, creditHours: 3, gradePoints: grade ? 3 : null,
+    });
+    await handle.db.insert(schema.resultSnapshots).values([
+      result(sara.userId, "CSC 210#1", "Spring-2026", "A-"),
+      result(sara.userId, "GSC 221#1", "Fall-2025", "B"),
+      result(sara.userId, "CSC 221#1", "Fall-2026", null),
+      result(sara.userId, "OLD 100#1", null, "C"),
+      result(ali.userId, "ALI 999#1", "Fall-2025", "A"),
+    ]);
+    await handle.db.insert(schema.examSeating).values({
+      userId: sara.userId, state: "published", fingerprint: "fp", checkedAt: clock, publishedAt: clock,
+      tables: [{ caption: "Finals", headers: ["Course", "Room", "Seat"], rows: [["Linear Algebra", "Hall-A", "<b>A-17</b>"]] }],
+    });
+
+    const res = await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}));
+    expect(res.cgpa).toEqual({ value: 3.01, after: "Spring-2026" });
+    expect(res.semesters.map((s: any) => [s.label, s.gpa, s.courses.map((c: any) => [c.code, c.grade])])).toEqual([
+      ["Fall-2026", null, [["CSC 221", null]]],
+      ["Spring-2026", 2.79, [["CSC 210", "A-"]]],
+      ["Fall-2025", 3.26, [["GSC 221", "B"]]],
+    ]);
+    // Stored as text and returned as text: React escapes it when shown.
+    expect(res.seating).toMatchObject({ state: "published", tables: [{ rows: [["Linear Algebra", "Hall-A", "<b>A-17</b>"]] }] });
+    expect(JSON.stringify(res)).not.toContain("ALI 999");
+  });
+
+  it("is empty before the first check, hides a taken-down plan's tables, and needs you signed in", async () => {
+    const sara = await signedIn();
+    expect(await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).toEqual({ cgpa: null, semesters: [], seating: null });
+    await handle.db.insert(schema.examSeating).values({ userId: sara.userId, state: "none", checkedAt: clock, tables: [{ caption: null, headers: [], rows: [["stale"]] }] });
+    expect((await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).seating).toEqual({ state: "none", tables: [], publishedAt: null, checkedAt: clock.toISOString() });
+    expect((await api.exams(req("GET", "/api/exams"), deps, {})).status).toBe(401);
+  });
+
+  it("alerts about results and seating plans open the Exams screen", () => {
+    expect(alertAction("seating_plan")).toEqual({ label: "See your seating plan", href: "/exams#seating", external: false, primary: true });
+    expect(alertAction("gpa_posted")).toEqual({ label: "See your results", href: "/exams", external: false, primary: false });
+    expect(alertAction("result_posted")?.href).toBe("/exams");
   });
 });
 

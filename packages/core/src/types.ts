@@ -11,6 +11,8 @@ export type EventKind =
   | "reminder_3h"
   | "attendance_marked"
   | "result_posted"
+  | "gpa_posted"
+  | "seating_plan"
   | "survey_lock"
   | "account_paused";
 

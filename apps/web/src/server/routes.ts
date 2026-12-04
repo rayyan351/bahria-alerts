@@ -3,6 +3,7 @@ import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
 import { getAttendance } from "./attendance.js";
 import { getCourse, getCourses } from "./courses.js";
+import { getExams } from "./exams.js";
 import { getToday } from "./today.js";
 import { createWidgetKey, removeWidgetKey, requireWidgetKey, revokeOwnWidgetKey, saveWidgetPushToken, widgetToday } from "./widget.js";
 import type { WebDeps } from "./deps.js";
@@ -134,6 +135,12 @@ export const alerts = route(async (req, deps) => {
 export const attendance = route(async (req, deps) => {
   const s = await requireSession(deps, req);
   return json(await getAttendance(deps, s.userId));
+});
+
+/** GET /api/exams: your grades, GPA and CGPA by semester, and your exam seating plan. */
+export const exams = route(async (req, deps) => {
+  const s = await requireSession(deps, req);
+  return json(await getExams(deps, s.userId));
 });
 
 /** GET /api/today: today's classes, whether each was marked, and the next day with classes. */

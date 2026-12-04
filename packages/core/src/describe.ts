@@ -1,4 +1,5 @@
 import { formatHours } from "./attendance.js";
+import { formatGpa } from "./exams.js";
 import { attendanceChangeOf } from "./personal.js";
 import { formatDeadline, formatTimeLeft } from "./format.js";
 
@@ -21,7 +22,7 @@ export interface DescribeOptions {
 /** Which drawn icon the web app shows. Emails and notifications use `icon` (an emoji) instead. */
 export type AlertGlyph =
   | "assignment" | "lecture" | "quiz" | "announcement" | "deadline" | "file" | "solution" | "removed"
-  | "reminder" | "urgent" | "present" | "absent" | "result" | "survey" | "account";
+  | "reminder" | "urgent" | "present" | "absent" | "result" | "seat" | "survey" | "account";
 
 /** How it should feel: urgent (act now), good, bad, or plain news. */
 export type AlertTone = "urgent" | "good" | "bad" | "news";
@@ -148,6 +149,25 @@ export function describeEvent(event: DescribableEvent, opts: DescribeOptions): A
 
     case "result_posted":
       return { icon: "🎓", glyph: "result", tone: "good", label: "Result posted", course: s(p.courseTitle) || s(p.courseCode), headline: `Grade: ${s(p.grade)}`, detail: s(p.previousGrade) ? `Previously ${s(p.previousGrade)}` : null };
+
+    case "gpa_posted": {
+      const gpa = typeof p.gpa === "number" ? formatGpa(p.gpa) : "?";
+      const prevGpa = typeof p.previousGpa === "number" ? formatGpa(p.previousGpa) : null;
+      const cgpa = typeof p.cgpa === "number" ? `CGPA ${formatGpa(p.cgpa)}` : null;
+      return {
+        icon: "🎓", glyph: "result", tone: "good", label: prevGpa ? "GPA updated" : "GPA posted", course: s(p.semester) || null,
+        headline: `GPA ${gpa}${prevGpa ? ` (was ${prevGpa})` : ""}`, detail: cgpa ? `${cgpa} overall.` : null,
+      };
+    }
+
+    case "seating_plan": {
+      const exams = n(p.exams);
+      return {
+        icon: "🪑", glyph: "seat", tone: "urgent", label: p.updated === true ? "Exam seating plan changed" : "Exam seating plan is out", course: null,
+        headline: exams > 0 ? `Your rooms and seats for ${exams} ${exams === 1 ? "paper" : "papers"}` : "Your exam rooms and seats",
+        detail: p.updated === true ? "Something in your plan moved. Check it again before your next paper." : "Open it in Bahria Alerts to see or save it.",
+      };
+    }
 
     case "survey_lock":
       return { icon: "📋", glyph: "survey", tone: "urgent", label: "Teacher surveys are open", course: null, headline: "Your LMS is locked until you fill the teacher surveys on the CMS", detail: "Class alerts keep coming. Your own submission checks resume once the surveys are done." };

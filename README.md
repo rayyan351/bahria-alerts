@@ -9,6 +9,7 @@ Live at [bahria-alerts.vercel.app](https://bahria-alerts.vercel.app). Students s
 - **Assignments and deadlines:** new assignments, deadline changes and extensions, released solutions, and reminders 24 hours and 3 hours before a deadline (skipped once you've submitted).
 - **Attendance:** each class's mark (present / absent) within minutes of the teacher entering it, and how many hours you can still miss this semester.
 - **Lecture notes and quizzes:** new lecture files and quiz files as they're posted.
+- **Results and exams:** grades as they're posted, each semester's GPA and your CGPA, and your exam seating plan the moment it's published (viewable and savable as a PDF in the app).
 - **Today screen and Android widget:** today's classes from your timetable, the class on now, and whether each one was marked.
 - **Read-only by design:** the only form it ever submits is the CMS sign-in.
 
@@ -29,7 +30,7 @@ Live at [bahria-alerts.vercel.app](https://bahria-alerts.vercel.app). Students s
 
 ## Stack
 
-TypeScript, pnpm workspaces, Node.js 22+, Postgres (Neon) with Drizzle, Next.js 16, web push (VAPID), Resend, Kotlin + Glance + WorkManager. **268 tests** (Vitest with in-memory Postgres and a mocked portal: no network or database server needed).
+TypeScript, pnpm workspaces, Node.js 22+, Postgres (Neon) with Drizzle, Next.js 16, web push (VAPID), Resend, Kotlin + Glance + WorkManager. **295 tests** (Vitest with in-memory Postgres and a mocked portal: no network or database server needed).
 
 ## Security
 
