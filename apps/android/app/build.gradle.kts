@@ -39,8 +39,8 @@ android {
         applicationId = "pk.bahriaalerts.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
         // The only server the app talks to, and the only origin a connect link may name.
         buildConfigField("String", "APP_ORIGIN", "\"https://bahria-alerts.vercel.app\"")
         for (name in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {

@@ -34,6 +34,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Customize widget. Also the widget's configuration screen (today_widget_info.xml). -->
+        <activity
+            android:name=".CustomizeActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Silent "refresh" messages from the checker (Firebase), the moment a mark is found. -->
         <service
             android:name=".PushService"

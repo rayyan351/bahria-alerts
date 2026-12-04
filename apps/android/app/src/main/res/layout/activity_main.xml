@@ -98,9 +98,14 @@
             android:textSize="14sp" />
 
         <Button
-            android:id="@+id/openApp"
+            android:id="@+id/customize"
             style="@style/Button.Outline"
             android:layout_marginTop="24dp"
+            android:text="@string/customize" />
+
+        <Button
+            android:id="@+id/openApp"
+            style="@style/Button.Outline"
             android:text="@string/open_app" />
 
         <Button

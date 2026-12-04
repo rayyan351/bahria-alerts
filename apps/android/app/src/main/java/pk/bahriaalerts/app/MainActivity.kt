@@ -95,6 +95,7 @@ class MainActivity : Activity() {
         placedNote.visibility = if (placed) View.VISIBLE else View.GONE
         connect.visibility = if (connected) View.GONE else View.VISIBLE
         disconnect.visibility = if (connected) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.customize).setOnClickListener { startActivity(Intent(this, CustomizeActivity::class.java)) }
 
         pinButton.setOnClickListener { pin() }
         connect.setOnClickListener { open("${BuildConfig.APP_ORIGIN}/settings#widget") }

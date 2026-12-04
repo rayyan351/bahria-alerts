@@ -15,6 +15,8 @@ data class Snapshot(
     val refreshingSince: Long,
     /** When this snapshot was read. A redraw at a class's start or end changes only this, so the widget redraws with the new time. */
     val readAt: Long,
+    /** How the student styled the widget (Customize widget). */
+    val style: WidgetStyle,
 )
 
 /**
@@ -39,6 +41,7 @@ object Store {
             error = p.getString("error", null),
             refreshingSince = p.getLong("refreshingSince", 0L),
             readAt = System.currentTimeMillis(),
+            style = WidgetStyle.fromJson(p.getString("style", null)),
         )
     }
 
@@ -84,6 +87,14 @@ object Store {
 
     fun setPushRegistered(c: Context, value: String) {
         prefs(c).edit().putString("pushRegistered", value).apply()
+    }
+
+    fun style(c: Context): WidgetStyle = WidgetStyle.fromJson(prefs(c).getString("style", null))
+
+    /** Saves the style; every widget on screen redraws with it. */
+    fun setStyle(c: Context, style: WidgetStyle) {
+        prefs(c).edit().putString("style", style.toJson()).apply()
+        changed(c)
     }
 
     fun setRefreshing(c: Context, on: Boolean) {

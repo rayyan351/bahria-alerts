@@ -5,8 +5,11 @@
   the launcher gives it every column. minResizeWidth stays small so it can still be shrunk.
   Three rows by default: the hero and the day. Shrunk to two, it shows the hero alone.
   previewLayout is what the Android 12+ widget picker shows; older ones show previewImage.
+  configure: Customize widget. Android 12+ skips it when adding (configuration_optional) and offers it
+  on a long press (reconfigurable); older Android opens it when the widget is added.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="pk.bahriaalerts.app.CustomizeActivity"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="340dp"
@@ -19,4 +22,5 @@
     android:targetCellWidth="5"
     android:targetCellHeight="3"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

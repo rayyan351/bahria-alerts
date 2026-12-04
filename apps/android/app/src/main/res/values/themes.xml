@@ -46,6 +46,68 @@
         <item name="android:textSize">14sp</item>
     </style>
 
+    <!-- Customize widget. -->
+    <style name="SectionTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">20dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textColor">@color/text_2</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">@font/dm_sans</item>
+        <item name="android:fontVariationSettings">"'wght' 600"</item>
+    </style>
+
+    <style name="Segments">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="Segment">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/segment</item>
+        <item name="android:button">@null</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/segment_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">@font/dm_sans</item>
+        <item name="android:fontVariationSettings">"'wght' 600"</item>
+    </style>
+
+    <style name="FieldLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="HexField">
+        <item name="android:layout_width">140dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/field</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:hint">@string/hex_hint</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="android:inputType">textNoSuggestions|textCapCharacters</item>
+        <item name="android:maxLength">7</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">monospace</item>
+    </style>
+
+    <style name="Toggle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
     <style name="Button" parent="android:Widget.Material.Button">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">54dp</item>

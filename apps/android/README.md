@@ -38,8 +38,26 @@ with "Now" / "Next" / "Tomorrow", the course and "time · room", and a refresh c
 marked yet), then "+N more". Too short for rows, it shows one summary chip in the violet section.
 Times are clock times, never countdowns: the widget redraws on a fetch or a class start or end.
 `layout/widget_preview.xml` is the Android 12+ picker preview. The app screen uses the web tokens and
-DM Sans (`res/font/dm_sans.ttf`, variable font, licence in `assets/DMSans-OFL.txt`). Raise `?v=` on
-`APK_URL` (apps/web settings `WidgetConnect.tsx`) with each release.
+DM Sans (`res/font/dm_sans.ttf`, variable font, licence in `assets/DMSans-OFL.txt`).
+
+## Customize widget (v1.6, 4 Dec 2026)
+
+`CustomizeActivity` (from the app, and from a long press on the widget on Android 12+, where it is the
+widget's `configure` activity with `reconfigurable|configuration_optional`; Android 8 to 11 open it when
+the widget is added, and backing out still adds it). One style for all widgets (`WidgetStyle`, JSON in
+app prefs; anything unreadable falls back to the default):
+
+- Layout: Full (class + attendance), Next class (large), Attendance (list under a thin band).
+- Background: six themes, two custom colours (swatches or hex), or a photo with a darkening slider
+  (20-80%). White text turns dark on light custom colours (WCAG luminance).
+- Under the class: Light, Dark or Glass; corners Round/Soft/Square; larger text; show room, refresh
+  button, last-checked time.
+- The background is one bitmap (`WidgetArt`): gradient or photo, sheet and corners, sized to stay under
+  about 640 KB (bitmaps cross to the launcher in one Binder transaction). `WidgetPreview` draws the
+  same bitmap with sample classes, so the preview matches the widget.
+- Photos come from the system picker (no storage permission), are size-checked before decoding,
+  decoded small, re-encoded as JPEG (drops location and other metadata) into app-private storage, and
+  deleted when another background is saved.
 
 ## Instant refresh (Firebase)
 
