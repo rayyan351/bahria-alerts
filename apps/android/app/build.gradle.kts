@@ -39,8 +39,8 @@ android {
         applicationId = "pk.bahriaalerts.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.7"
         // The only server the app talks to, and the only origin a connect link may name.
         buildConfigField("String", "APP_ORIGIN", "\"https://bahria-alerts.vercel.app\"")
         for (name in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
@@ -57,6 +57,10 @@ android {
                 keyPassword = signing.getProperty("keyPassword")
             }
         }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     buildTypes {
@@ -87,4 +91,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
+
+    // Unit tests run on the JVM (./gradlew testDebugUnitTest); org.json stands in for Android's.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

@@ -73,29 +73,17 @@ private fun karachiDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(KARACHI).toLo
 /** A refresh that hasn't finished in this long has died; stop saying "Updating". */
 private const val REFRESH_TIMEOUT_MS = 90_000L
 
-/* Heights (dp): the backdrop part in Full, the band in Attendance, the sheet's padding and header, one row, the "+N more" line. */
-internal const val HERO_H = 112f
-internal const val BAND_H = 52f
-private const val SHEET_FIXED_H = 52f
-private const val LIST_FIXED_H = 30f
-internal const val ROW_H = 26f
-private const val MORE_H = 18f
-private const val MAX_ROWS = 3
-private const val MAX_LIST_ROWS = 6
-internal const val LARGE = 1.15f
-
-/** Below this height a Full widget hides its rows and puts a summary chip on the backdrop instead. */
-private val SMALL_BELOW = 200.dp
-
-/** Text colours and sizes for a style. */
-private class Look(val style: WidgetStyle) {
-    val scale = if (style.largeText) LARGE else 1f
+/** Text colours and sizes for a style. `k`: how much heights grow (larger text, the phone's font size). */
+private class Look(val style: WidgetStyle, val k: Float) {
+    val scale = if (style.largeText) WidgetGeometry.LARGE else 1f
     val hero = if (style.darkHeroText) Ink else White
     val heroSoft = if (style.darkHeroText) InkSoft else WhiteSoft
     val onSheet = if (style.sheet == Sheet.DARK) White else Ink
     val sheetMuted = if (style.sheet == Sheet.DARK) MutedOnDark else Muted
-    val heroH = HERO_H * scale
-    val rowH = ROW_H * scale
+    /** See-through chips and buttons on the backdrop: light on dark backdrops, dark on light ones. */
+    val glassChip = if (style.darkHeroText) R.drawable.widget_chip_glass_dark else R.drawable.widget_chip_glass
+    val glassButton = if (style.darkHeroText) R.drawable.widget_button_glass_dark else R.drawable.widget_button_glass
+    val rowH = WidgetGeometry.ROW_H * k
     fun text(color: ColorProvider, size: Int, weight: FontWeight = FontWeight.Normal) =
         TextStyle(color = color, fontSize = (size * scale).sp, fontWeight = weight)
 }
@@ -141,19 +129,14 @@ private fun openUrl(url: String) = Intent(Intent.ACTION_VIEW, Uri.parse(url)).ad
 /** Tapping the card opens our own Today page, never anywhere else. */
 private fun appUrl(card: Card?) = card?.appUrl?.takeIf { it.startsWith("${BuildConfig.APP_ORIGIN}/") } ?: "${BuildConfig.APP_ORIGIN}/today"
 
-/** How many class rows fit in `room` dp, at most `max`, leaving room for "+N more" when some are left out. */
-private fun rowsThatFit(room: Float, rowH: Float, total: Int, max: Int): Int {
-    val all = minOf(total, max, (room / rowH).toInt())
-    return if (all >= total) all else maxOf(0, minOf(all, ((room - MORE_H) / rowH).toInt()))
-}
-
 @Composable
 private fun Content(s: Snapshot) {
     val context = LocalContext.current
     val now = System.currentTimeMillis()
     val size = LocalSize.current
     val style = s.style
-    val look = remember(style) { Look(style) }
+    val fontScale = context.resources.configuration.fontScale
+    val look = remember(style, fontScale) { Look(style, WidgetGeometry.textScale(style, fontScale)) }
     val card = remember(s.card) { s.card?.let(::parseCard) }
     // A card from an earlier day is not today's: never show yesterday's classes as today.
     val fresh = card != null && karachiDay(s.fetchedAt) == karachiDay(now)
@@ -161,16 +144,9 @@ private fun Content(s: Snapshot) {
     val open = if (s.connected) actionStartActivity(openUrl(appUrl(card))) else actionStartActivity<MainActivity>()
     val day = card?.takeIf { s.connected && fresh && it.hasTimetable }
 
-    val small = size.height < SMALL_BELOW
-    val heroDp = when {
-        day == null -> size.height.value
-        style.layout == WidgetLayout.NEXT -> size.height.value
-        style.layout == WidgetLayout.LIST -> BAND_H * look.scale
-        small -> size.height.value
-        else -> look.heroH
-    }
-    val background = remember(style, size.width.value, size.height.value, heroDp) {
-        WidgetArt.background(context, style, size.width.value, size.height.value, heroDp)
+    val plan = WidgetGeometry.plan(style, size.height.value, day?.classes?.size, fontScale)
+    val background = remember(style, size.width.value, size.height.value, plan.heroDp) {
+        WidgetArt.background(context, style, size.width.value, size.height.value, plan.heroDp)
     }
     val root = GlanceModifier.fillMaxSize().cornerRadius(style.corners.dp.dp).background(ImageProvider(background)).clickable(open)
 
@@ -198,19 +174,20 @@ private fun Content(s: Snapshot) {
     val summary = summaryOf(day.classes)?.let { "Today: $it" }
 
     Column(modifier = root) {
-        when {
-            style.layout == WidgetLayout.NEXT ->
-                HeroSection(look, hero, GlanceModifier.fillMaxSize(), refresh = true, chip = summary, big = !small, note = checked)
-            style.layout == WidgetLayout.LIST -> {
+        when (plan.mode) {
+            WidgetGeometry.Mode.NEXT ->
+                HeroSection(look, hero, GlanceModifier.fillMaxSize(), refresh = true, chip = summary, big = plan.big, note = checked)
+            WidgetGeometry.Mode.LIST -> {
                 Band(look, checked)
-                val room = size.height.value - BAND_H * look.scale - LIST_FIXED_H
-                Rows(look, day.classes, rowsThatFit(room, look.rowH, day.classes.size, MAX_LIST_ROWS), header = null)
+                Rows(look, day.classes, plan.rows, header = null)
             }
-            small -> HeroSection(look, hero, GlanceModifier.fillMaxSize(), refresh = true, chip = summary, big = false)
+            WidgetGeometry.Mode.FULL_COMPACT -> {
+                CompactHero(look, hero, plan.heroDp)
+                Rows(look, day.classes, plan.rows, header = null)
+            }
             else -> {
-                HeroSection(look, hero, GlanceModifier.fillMaxWidth().height(look.heroH.dp), refresh = true, chip = null, big = false)
-                val room = size.height.value - look.heroH - SHEET_FIXED_H
-                Rows(look, day.classes, rowsThatFit(room, look.rowH, day.classes.size, MAX_ROWS), header = checked ?: "")
+                HeroSection(look, hero, GlanceModifier.fillMaxWidth().height(plan.heroDp.dp), refresh = true, chip = null, big = false)
+                Rows(look, day.classes, plan.rows, header = checked ?: "")
             }
         }
     }
@@ -235,18 +212,35 @@ private fun heroFor(card: Card, now: Long, showRoom: Boolean): Hero {
 private fun HeroSection(look: Look, h: Hero, modifier: GlanceModifier, refresh: Boolean, chip: String?, big: Boolean, note: String? = null) {
     Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Chip(look, h.label, R.drawable.widget_chip_glass, look.hero, 12, FontWeight.Normal)
+            Chip(look, h.label, look.glassChip, look.hero, 12, FontWeight.Normal)
             Spacer(GlanceModifier.defaultWeight())
             if (refresh && look.style.showRefresh) RefreshButton(look) else Spacer(GlanceModifier.height(32.dp))
         }
-        Spacer(GlanceModifier.height(if (big) 12.dp else 8.dp))
-        Text(h.title, style = look.text(look.hero, if (big) 22 else 18, FontWeight.Medium), maxLines = if (big) 2 else 1)
-        if (h.meta != null) Text(h.meta, style = look.text(look.heroSoft, if (big) 15 else 13), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
+        Spacer(GlanceModifier.height(if (big) 14.dp else 8.dp))
+        Text(h.title, style = look.text(look.hero, if (big) 24 else 18, FontWeight.Medium), maxLines = if (big) 2 else 1)
+        if (h.meta != null) Text(h.meta, style = look.text(look.heroSoft, if (big) 15 else 13), maxLines = 1, modifier = GlanceModifier.padding(top = if (big) 4.dp else 2.dp))
+        // Next class on a tall widget: today's summary sits at the bottom edge, not in the middle.
+        if (big) Spacer(GlanceModifier.defaultWeight())
         if (chip != null) {
             Spacer(GlanceModifier.height(8.dp))
-            Chip(look, chip, R.drawable.widget_chip_glass, look.hero, 11, FontWeight.Medium)
+            Chip(look, chip, look.glassChip, look.hero, 11, FontWeight.Medium)
         }
         if (note != null) Text(note, style = look.text(look.heroSoft, 11), maxLines = 1, modifier = GlanceModifier.padding(top = 6.dp))
+    }
+}
+
+/** Full on a short widget: "Next · 11:30 am · E-307" over the class, beside the refresh button. */
+@Composable
+private fun CompactHero(look: Look, h: Hero, heightDp: Float) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().height(heightDp.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(listOfNotNull(h.label, h.meta).joinToString(" · "), style = look.text(look.heroSoft, 12, FontWeight.Medium), maxLines = 1)
+            Text(h.title, style = look.text(look.hero, 16, FontWeight.Medium), maxLines = 1)
+        }
+        if (look.style.showRefresh) RefreshButton(look)
     }
 }
 
@@ -254,7 +248,7 @@ private fun HeroSection(look: Look, h: Hero, modifier: GlanceModifier, refresh: 
 @Composable
 private fun Band(look: Look, checked: String?) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().height((BAND_H * look.scale).dp).padding(horizontal = 16.dp),
+        modifier = GlanceModifier.fillMaxWidth().height((WidgetGeometry.BAND_H * look.k).dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = GlanceModifier.defaultWeight()) {
@@ -268,7 +262,7 @@ private fun Band(look: Look, checked: String?) {
 @Composable
 private fun RefreshButton(look: Look) {
     Box(
-        modifier = GlanceModifier.size(32.dp).background(ImageProvider(R.drawable.widget_button_glass)).clickable(actionRunCallback<RefreshAction>()),
+        modifier = GlanceModifier.size(32.dp).background(ImageProvider(look.glassButton)).clickable(actionRunCallback<RefreshAction>()),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -305,7 +299,7 @@ private fun summaryOf(classes: List<CardClass>): String? {
 /** Today's classes and their marks. `header`: the "Today's attendance" line with this on its right; null for none. */
 @Composable
 private fun Rows(look: Look, classes: List<CardClass>, rows: Int, header: String?) {
-    Column(modifier = GlanceModifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (header != null) 14.dp else 8.dp)) {
+    Column(modifier = GlanceModifier.fillMaxSize().padding(horizontal = 16.dp, vertical = WidgetGeometry.SHEET_PAD.dp)) {
         if (header != null) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Today's attendance", style = look.text(look.sheetMuted, 12, FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())

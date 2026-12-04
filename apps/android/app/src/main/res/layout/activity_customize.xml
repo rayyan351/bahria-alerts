@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Customize widget: a live preview on top, then each choice. Choices are filled in from code (CustomizeActivity). -->
+<!--
+  Customize widget: the preview stays on top (on a dark "home screen" stage, so light and glass
+  styles read as they will on a wallpaper), the choices scroll under it, Reset and Save stay in reach.
+  Options are filled in from code (CustomizeActivity).
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -7,15 +11,13 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <!-- The preview stays in view while the choices scroll under it. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingTop="20dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="12dp">
+        android:paddingStart="20dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="20dp">
 
         <TextView
             style="@style/Heavy"
@@ -29,92 +31,121 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:text="@string/customize_subtitle"
             android:textColor="@color/text_2"
             android:textSize="14sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/stage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="14dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/preview_stage"
+        android:padding="14dp">
 
         <pk.bahriaalerts.app.WidgetPreview
             android:id="@+id/preview"
             android:layout_width="match_parent"
-            android:layout_height="196dp"
-            android:layout_marginTop="14dp"
+            android:layout_height="236dp"
             android:contentDescription="@string/preview_description" />
-    </LinearLayout>
+    </FrameLayout>
 
     <ScrollView
+        android:id="@+id/scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:fadingEdgeLength="16dp"
+        android:requiresFadingEdge="vertical"
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="16dp"
+            android:paddingTop="4dp"
             android:paddingEnd="16dp"
             android:paddingBottom="24dp">
 
             <TextView style="@style/SectionTitle" android:text="@string/section_layout" />
             <RadioGroup android:id="@+id/layoutChoice" style="@style/Segments" />
+            <TextView
+                android:id="@+id/layoutHint"
+                style="@style/Hint" />
 
             <TextView style="@style/SectionTitle" android:text="@string/section_background" />
-            <HorizontalScrollView
+            <LinearLayout
+                android:id="@+id/backdrops"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:scrollbars="none">
-                <LinearLayout
-                    android:id="@+id/backdrops"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+                android:orientation="vertical" />
 
             <LinearLayout
                 android:id="@+id/customPanel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/card"
-                android:orientation="vertical"
-                android:padding="14dp">
+                style="@style/Panel">
                 <TextView style="@style/FieldLabel" android:text="@string/custom_from" />
-                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none">
-                    <LinearLayout android:id="@+id/startSwatches" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
-                </HorizontalScrollView>
-                <EditText android:id="@+id/startHex" style="@style/HexField" />
-                <TextView style="@style/FieldLabel" android:layout_marginTop="12dp" android:text="@string/custom_to" />
-                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none">
-                    <LinearLayout android:id="@+id/endSwatches" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
-                </HorizontalScrollView>
-                <EditText android:id="@+id/endHex" style="@style/HexField" />
+                <LinearLayout android:id="@+id/startSwatches" style="@style/SwatchGrid" />
+                <LinearLayout style="@style/HexRow">
+                    <View android:id="@+id/startChip" style="@style/HexChip" />
+                    <EditText android:id="@+id/startHex" style="@style/HexField" />
+                </LinearLayout>
+
+                <View style="@style/Divider" android:layout_marginTop="14dp" android:layout_marginBottom="14dp" />
+
+                <TextView style="@style/FieldLabel" android:text="@string/custom_to" />
+                <LinearLayout android:id="@+id/endSwatches" style="@style/SwatchGrid" />
+                <LinearLayout style="@style/HexRow">
+                    <View android:id="@+id/endChip" style="@style/HexChip" />
+                    <EditText android:id="@+id/endHex" style="@style/HexField" />
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/photoPanel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/card"
-                android:orientation="vertical"
-                android:padding="14dp">
+                style="@style/Panel">
                 <Button
                     android:id="@+id/choosePhoto"
                     style="@style/Button.Outline"
+                    android:layout_height="48dp"
                     android:layout_marginTop="0dp"
                     android:text="@string/choose_photo" />
-                <TextView style="@style/FieldLabel" android:layout_marginTop="14dp" android:text="@string/photo_dim" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        style="@style/FieldLabel"
+                        android:layout_width="0dp"
+                        android:layout_marginBottom="0dp"
+                        android:layout_weight="1"
+                        android:text="@string/photo_dim" />
+                    <TextView
+                        android:id="@+id/photoDimValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_2"
+                        android:textSize="14sp" />
+                </LinearLayout>
                 <SeekBar
                     android:id="@+id/photoDim"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" />
+                    android:layout_marginTop="4dp"
+                    android:paddingVertical="10dp"
+                    android:progressTint="@color/text"
+                    android:thumbTint="@color/text" />
                 <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/photo_private"
-                    android:textColor="@color/text_2"
-                    android:textSize="12sp" />
+                    style="@style/Hint"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/photo_private" />
             </LinearLayout>
 
             <TextView style="@style/SectionTitle" android:text="@string/section_sheet" />
@@ -129,37 +160,47 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/card"
                 android:orientation="vertical"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="4dp">
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="2dp">
                 <Switch android:id="@+id/largeText" style="@style/Toggle" android:text="@string/toggle_large_text" />
+                <View style="@style/Divider" />
                 <Switch android:id="@+id/showRoom" style="@style/Toggle" android:text="@string/toggle_room" />
+                <View style="@style/Divider" />
                 <Switch android:id="@+id/showRefresh" style="@style/Toggle" android:text="@string/toggle_refresh" />
+                <View style="@style/Divider" />
                 <Switch android:id="@+id/showChecked" style="@style/Toggle" android:text="@string/toggle_checked" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
-    <!-- Save is always in reach. -->
+    <View style="@style/Divider" />
+
+    <!-- Reset and Save are always in reach. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/surface"
         android:orientation="horizontal"
         android:paddingStart="16dp"
+        android:paddingTop="12dp"
         android:paddingEnd="16dp"
         android:paddingBottom="12dp">
         <Button
             android:id="@+id/reset"
             style="@style/Button.Outline"
             android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_marginTop="0dp"
+            android:layout_marginEnd="10dp"
             android:layout_weight="1"
-            android:layout_marginEnd="8dp"
             android:text="@string/reset" />
         <Button
             android:id="@+id/save"
             style="@style/Button.Primary"
             android:layout_width="0dp"
-            android:layout_weight="1.4"
+            android:layout_height="52dp"
+            android:layout_marginTop="0dp"
+            android:layout_weight="1.6"
             android:text="@string/save" />
     </LinearLayout>
 </LinearLayout>

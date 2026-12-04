@@ -50,10 +50,12 @@
     <style name="SectionTitle">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">20dp</item>
-        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:layout_marginTop">22dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
         <item name="android:textColor">@color/text_2</item>
         <item name="android:textSize">13sp</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.06</item>
         <item name="android:fontFamily">@font/dm_sans</item>
         <item name="android:fontVariationSettings">"'wght' 600"</item>
     </style>
@@ -64,7 +66,18 @@
         <item name="android:orientation">horizontal</item>
     </style>
 
-    <style name="Segment">
+    <!--
+      Built in code with RadioButton(context, null, 0, R.style.Segment): with no default style
+      attribute, nothing else makes it tappable, so clickable and focusable must be set here.
+      (v1.6 shipped without them: Layout, Under the class and Corners ignored every tap.)
+    -->
+    <style name="Segment" parent="android:Widget.Material.CompoundButton.RadioButton">
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingHorizontal">6dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">44dp</item>
         <item name="android:layout_weight">1</item>
@@ -80,32 +93,82 @@
     <style name="FieldLabel">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">@font/dm_sans</item>
+        <item name="android:fontVariationSettings">"'wght' 560"</item>
+    </style>
+
+    <style name="Hint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:textColor">@color/text_2</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
+
+    <style name="Panel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">14dp</item>
+        <item name="android:background">@drawable/card</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">16dp</item>
+    </style>
+
+    <style name="SwatchGrid">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="HexRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="HexChip">
+        <item name="android:layout_width">28dp</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:layout_marginEnd">10dp</item>
     </style>
 
     <style name="HexField">
-        <item name="android:layout_width">140dp</item>
+        <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">44dp</item>
-        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:layout_weight">1</item>
         <item name="android:background">@drawable/field</item>
         <item name="android:paddingHorizontal">12dp</item>
         <item name="android:hint">@string/hex_hint</item>
         <item name="android:importantForAutofill">no</item>
         <item name="android:inputType">textNoSuggestions|textCapCharacters</item>
+        <item name="android:imeOptions">actionDone</item>
         <item name="android:maxLength">7</item>
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/text</item>
+        <item name="android:textColorHint">@color/text_2</item>
         <item name="android:textSize">15sp</item>
         <item name="android:fontFamily">monospace</item>
     </style>
 
+    <style name="Divider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:background">@color/hairline</item>
+    </style>
+
     <style name="Toggle">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">52dp</item>
+        <item name="android:layout_height">54dp</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:textSize">15sp</item>
+        <item name="android:thumbTint">@color/switch_thumb</item>
+        <item name="android:trackTint">@color/switch_track</item>
     </style>
 
     <style name="Button" parent="android:Widget.Material.Button">

@@ -40,24 +40,37 @@ Times are clock times, never countdowns: the widget redraws on a fetch or a clas
 `layout/widget_preview.xml` is the Android 12+ picker preview. The app screen uses the web tokens and
 DM Sans (`res/font/dm_sans.ttf`, variable font, licence in `assets/DMSans-OFL.txt`).
 
-## Customize widget (v1.6, 4 Dec 2026)
+## Customize widget (v1.6, fixed in v1.7, 4 Dec 2026)
 
 `CustomizeActivity` (from the app, and from a long press on the widget on Android 12+, where it is the
 widget's `configure` activity with `reconfigurable|configuration_optional`; Android 8 to 11 open it when
 the widget is added, and backing out still adds it). One style for all widgets (`WidgetStyle`, JSON in
 app prefs; anything unreadable falls back to the default):
 
-- Layout: Full (class + attendance), Next class (large), Attendance (list under a thin band).
+- Layout: Full (class + attendance), Next class (large; today's summary at the bottom), Attendance (up to
+  6 classes under a thin band). `WidgetGeometry` decides, for a widget's height, how each layout is laid
+  out and how many rows fit (Full on a short widget, under 190 dp, uses a compact two-line backdrop so it
+  keeps its classes). The widget and the preview both use it, so the preview shows what the widget will.
 - Background: six themes, two custom colours (swatches or hex), or a photo with a darkening slider
-  (20-80%). White text turns dark on light custom colours (WCAG luminance).
+  (20-80%). Light custom colours get dark text and dark see-through chips (WCAG luminance).
 - Under the class: Light, Dark or Glass; corners Round/Soft/Square; larger text; show room, refresh
   button, last-checked time.
 - The background is one bitmap (`WidgetArt`): gradient or photo, sheet and corners, sized to stay under
-  about 640 KB (bitmaps cross to the launcher in one Binder transaction). `WidgetPreview` draws the
-  same bitmap with sample classes, so the preview matches the widget.
+  about 640 KB (bitmaps cross to the launcher in one Binder transaction). Under a solid sheet the photo is
+  fitted to the backdrop part; under glass it fills the card.
 - Photos come from the system picker (no storage permission), are size-checked before decoding,
-  decoded small, re-encoded as JPEG (drops location and other metadata) into app-private storage, and
-  deleted when another background is saved.
+  decoded small, re-encoded as JPEG (drops location and other metadata) into app-private storage as a
+  *pending* photo: Save makes it the widget's, leaving without Save drops it, and saving another
+  background deletes it.
+- **v1.6 bug, fixed in v1.7:** the Layout, Under the class and Corners buttons are made in code with
+  `RadioButton(context, null, 0, R.style.Segment)`, which applies no default style, so they were not
+  clickable and ignored every tap (only the colour circles, which have their own click listeners, worked).
+  `Segment` now sets clickable/focusable. The preview also drew its bitmap with a paint whose alpha the
+  chips had changed. Unit tests: `.\gradlew.bat testDebugUnitTest` (`WidgetGeometryTest`, `WidgetStyleTest`).
+- Checking without a phone: an Android 15 emulator (`sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"`,
+  AVD `ba_pixel` in `android-dev/avd`, WHPX works on this laptop), `assembleDebug`, then a sample day
+  copied with `adb shell run-as pk.bahriaalerts.app` into `shared_prefs/bahria_alerts.xml` (key, card,
+  fetchedAt), with the emulator in airplane mode so the app never calls the server with the fake key.
 
 ## Instant refresh (Firebase)
 

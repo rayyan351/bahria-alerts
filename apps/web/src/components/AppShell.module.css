@@ -46,8 +46,8 @@
   right: max(16px, env(safe-area-inset-right), calc(50% - var(--page-max) / 2 + 16px));
   bottom: max(22px, env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  /* Five equal slots: minmax(0, 1fr), because plain 1fr lets the longest label ("Attendance") widen its own slot. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   height: 68px;
   padding: 6px;
   border-radius: 34px;
@@ -64,46 +64,73 @@
   }
 }
 
+/*
+ * Each tab is one slot; the active one gets a dark pill behind its icon, the same size in every
+ * slot, with the label under it. A pill around the label too would need about 87 px for
+ * "Attendance" (63 px of text + 12 px each side), and a slot is 55 to 74 px wide on 320 to 430 px
+ * phones, so the pill holds the icon and every tab looks the same.
+ */
 .tab {
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 3px;
+  gap: 5px;
+  min-width: 0;
   border-radius: 28px;
   color: var(--text-2);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 220ms var(--out),
-    color 220ms,
-    transform 160ms var(--out);
-}
-
-.tab:active {
-  transform: scale(0.97);
+  transition: color 220ms var(--out);
 }
 
 .tab[aria-current="page"] {
-  background: var(--black);
-  color: #ffffff;
+  color: var(--text);
 }
 
 .tabIcon {
   position: relative;
   display: grid;
+  place-items: center;
+  width: 52px;
+  height: 30px;
+  border-radius: 15px;
+  transition:
+    background-color 220ms var(--out),
+    color 220ms var(--out),
+    transform 160ms var(--out);
 }
 
+.tab:active .tabIcon {
+  transform: scale(0.94);
+}
+
+.tab[aria-current="page"] .tabIcon {
+  background: var(--black);
+  color: #ffffff;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+/* One size for every label; never cut short. */
 .tabLabel {
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
 }
 
-/* Five tabs on the narrowest phones (320 px): tighter, so "Attendance" still fits. */
+/* The narrowest phones (320 px): a little more room for the bar, a smaller pill and labels. */
 @media (max-width: 360px) {
   .tabs {
-    gap: 2px;
-    padding: 5px;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    padding: 4px;
+  }
+  .tabIcon {
+    width: 46px;
   }
   .tabLabel {
     font-size: 10px;
@@ -111,10 +138,17 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .tab,
+  .tabIcon {
+    transition: none;
+  }
+}
+
 .dot {
   position: absolute;
-  top: -1px;
-  right: -3px;
+  top: 4px;
+  right: 12px;
   width: 7px;
   height: 7px;
   border-radius: 50%;

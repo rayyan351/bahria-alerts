@@ -36,6 +36,8 @@ object WidgetArt {
 
     /** The saved photo: app-private, re-encoded, at most this many pixels on its longest side. */
     private const val PHOTO_FILE = "widget_photo.jpg"
+    /** A photo picked in Customize but not saved yet: the widget keeps its photo until Save. */
+    private const val PENDING_FILE = "widget_photo_pending.jpg"
     private const val PHOTO_MAX_SIDE = 1280
     private const val PHOTO_MAX_BYTES = 25L * 1024 * 1024
     private const val PHOTO_MAX_PIXELS = 60_000_000L
@@ -52,9 +54,10 @@ object WidgetArt {
 
     /**
      * Draws the background. `heroDp`: how tall the backdrop part is; below it is the sheet. Pass the
-     * full height for a backdrop-only layout.
+     * full height for a backdrop-only layout. `pending`: draw a photo picked but not saved yet, if
+     * there is one (the Customize preview).
      */
-    fun background(context: Context, style: WidgetStyle, widthDp: Float, heightDp: Float, heroDp: Float): Bitmap {
+    fun background(context: Context, style: WidgetStyle, widthDp: Float, heightDp: Float, heroDp: Float, pending: Boolean = false): Bitmap {
         val scale = scaleFor(widthDp, heightDp)
         val w = max(1, (widthDp * scale).roundToInt())
         val h = max(1, (heightDp * scale).roundToInt())
@@ -67,11 +70,12 @@ object WidgetArt {
         canvas.clipPath(clip)
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val photo = if (style.usesPhoto) loadPhoto(context, w, h) else null
-        val full = Rect(0, 0, w, h)
-
+        val photo = if (style.usesPhoto) loadPhoto(photoFile(context, pending), w, h) else null
         if (photo != null) {
-            canvas.drawBitmap(photo, centerCrop(photo.width, photo.height, w, h), full, paint)
+            // Under a solid sheet only the backdrop part shows, so the photo is fitted to that part;
+            // glass shows the photo through it, so then it fills the whole card.
+            val area = if (style.sheet == Sheet.GLASS || hero >= h) Rect(0, 0, w, h) else Rect(0, 0, w, max(hero, 1))
+            canvas.drawBitmap(photo, centerCrop(photo.width, photo.height, area.width(), area.height()), area, paint)
             photo.recycle()
             // Darken the backdrop so white text stays readable on any photo.
             paint.shader = null
@@ -113,11 +117,18 @@ object WidgetArt {
         }
     }
 
-    private fun photoFile(context: Context) = File(context.applicationContext.filesDir, PHOTO_FILE)
+    private fun saved(context: Context) = File(context.applicationContext.filesDir, PHOTO_FILE)
+    private fun pending(context: Context) = File(context.applicationContext.filesDir, PENDING_FILE)
 
-    /** The saved photo, decoded at about the size it is drawn. Null if there is none or it can't be read. */
-    private fun loadPhoto(context: Context, w: Int, h: Int): Bitmap? = try {
-        val file = photoFile(context)
+    /** The photo to draw: the pending one when asked for and present, else the saved one. */
+    private fun photoFile(context: Context, preferPending: Boolean): File =
+        pending(context).takeIf { preferPending && it.exists() } ?: saved(context)
+
+    /** A small round-able copy of the photo for the Customize option, or null. */
+    fun thumbnail(context: Context, sizePx: Int): Bitmap? = loadPhoto(photoFile(context, true), sizePx, sizePx)
+
+    /** The photo, decoded at about the size it is drawn. Null if there is none or it can't be read. */
+    private fun loadPhoto(file: File, w: Int, h: Int): Bitmap? = try {
         if (!file.exists()) {
             null
         } else {
@@ -137,7 +148,8 @@ object WidgetArt {
     }
 
     /**
-     * Copies a photo the student picked into app-private storage: size-checked before decoding,
+     * Copies a photo the student picked into app-private storage, as the pending photo ([commitPhoto]
+     * makes it the widget's on Save, [discardPending] drops it): size-checked before decoding,
      * decoded small (no huge allocations, no decompression bombs), re-encoded as JPEG, which also
      * drops its metadata (location and the like). Written to a temporary file first, then swapped in.
      * Slow: call off the main thread.
@@ -172,9 +184,9 @@ object WidgetArt {
         } ?: return Import.Refused("That file isn't a photo we can use.")
 
         return try {
-            val tmp = File(context.applicationContext.filesDir, "$PHOTO_FILE.tmp")
+            val tmp = File(context.applicationContext.filesDir, "$PENDING_FILE.tmp")
             tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-            if (!tmp.renameTo(photoFile(context))) {
+            if (!tmp.renameTo(pending(context))) {
                 tmp.delete()
                 Import.Refused("Couldn't save the photo. Try again.")
             } else {
@@ -187,7 +199,23 @@ object WidgetArt {
         }
     }
 
+    /** Whether a photo is ready to draw (saved, or picked and waiting for Save). */
+    fun hasPhoto(context: Context): Boolean = saved(context).exists() || pending(context).exists()
+
+    /** Save: the picked photo becomes the widget's. True if there was none pending or it was moved. */
+    fun commitPhoto(context: Context): Boolean {
+        val p = pending(context)
+        return !p.exists() || p.renameTo(saved(context))
+    }
+
+    /** Leaving Customize without saving: forget the photo picked there. */
+    fun discardPending(context: Context) {
+        pending(context).delete()
+    }
+
+    /** The widget no longer uses a photo: delete it, and any pending one. */
     fun deletePhoto(context: Context) {
-        photoFile(context).delete()
+        saved(context).delete()
+        pending(context).delete()
     }
 }
