@@ -130,6 +130,9 @@ describe("community services (scrubbed live capture, 23 Dec 2026)", () => {
     expect(parseCommunityServices(noGrid)).toEqual({ activities: [], totalHours: 0 });
     const placeholder = html.replace(/<tbody>[\s\S]*<\/tbody>/, '<tbody><tr><td colspan="5">No record found.</td></tr></tbody>').replace(/<tfoot>[\s\S]*<\/tfoot>/, "");
     expect(parseCommunityServices(placeholder)).toEqual({ activities: [], totalHours: 0 });
+    // A student with none is sent to the dashboard (live, 23 Dec 2026).
+    const dashboard = '<h1 id="pageTitle_h1">Dashboard</h1><div class="alert alert-danger"><button>×</button><strong>Error!</strong> No Record Found.</div>';
+    expect(parseCommunityServices(dashboard)).toEqual({ activities: [], totalHours: 0 });
   });
 
   it("a changed page is LAYOUT_CHANGED", () => {

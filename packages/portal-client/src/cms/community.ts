@@ -30,6 +30,8 @@ export interface CmsCommunityServices {
   totalHours: number;
 }
 
+const NO_RECORD = /Error!\s*No Record Found/i;
+
 const hoursOf = (s: string) => {
   const n = Number.parseFloat(s.replace(/[^\d.]/g, ""));
   return Number.isFinite(n) ? n : null;
@@ -40,6 +42,8 @@ export function parseCommunityServices(html: string): CmsCommunityServices {
   const table = $("#BodyPH_gvCommunityServices");
   if (table.length === 0) {
     if (/Community Services/i.test(cleanText($("#pageTitle_h1, h1").first().text()))) return { activities: [], totalHours: 0 };
+    // Verified live 23 Dec 2026: with no activities, the CMS redirects to the dashboard and shows this.
+    if (NO_RECORD.test(cleanText($(".alert").text()))) return { activities: [], totalHours: 0 };
     throw new PortalError("LAYOUT_CHANGED", "This is not the community services page", { page: "cms-community-services" });
   }
 
