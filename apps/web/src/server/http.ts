@@ -29,12 +29,12 @@ export function errorResponse(err: HttpError): Response {
 const MAX_BODY_BYTES = 8 * 1024;
 
 /** Reads a small JSON body and validates it. Anything else is a 400 or 415, never a crash. */
-export async function readJson<S extends z.ZodType>(req: Request, schema: S): Promise<z.infer<S>> {
+export async function readJson<S extends z.ZodType>(req: Request, schema: S, opts: { maxBytes?: number } = {}): Promise<z.infer<S>> {
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
     throw new HttpError(415, "BAD_CONTENT_TYPE", "Send JSON.");
   }
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "TOO_LARGE", "That request is too large.");
+  if (text.length > (opts.maxBytes ?? MAX_BODY_BYTES)) throw new HttpError(413, "TOO_LARGE", "That request is too large.");
   let body: unknown;
   try {
     body = JSON.parse(text);

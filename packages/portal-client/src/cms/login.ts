@@ -25,10 +25,20 @@ export function isCmsLoginPage(res: Pick<PageResponse, "url">): boolean {
   return new URL(res.url).pathname.toLowerCase().startsWith("/logins/");
 }
 
-/** True when the CMS sent us to a teacher-survey page instead of where we asked to go. */
+/**
+ * True when the CMS sent us to the teacher surveys instead of where we asked to go.
+ * Verified live on 23 Dec 2026: /Sys/Student/QualityAssurance/QualityAssuranceSurveys.aspx.
+ */
 export function isSurveyPage(res: Pick<PageResponse, "url">): boolean {
-  // TODO(verify): confirm the exact URL the next time surveys are open.
   return /qualityassurance|survey/i.test(new URL(res.url).pathname);
+}
+
+export interface CmsSignIn {
+  /**
+   * True when the CMS landed us on the teacher surveys. The sign-in still worked: other CMS pages
+   * open as usual, only the LMS is blocked until the surveys are done (seen live, 23 Dec 2026).
+   */
+  surveysPending: boolean;
 }
 
 /** Collects every hidden ASP.NET field (__VIEWSTATE, __EVENTVALIDATION, ...) from the login form. */
@@ -64,9 +74,9 @@ export function extractLoginError(html: string): string | null {
 /**
  * Signs in to the CMS. On success the session holds the CMS cookie.
  * Throws LOGIN_FAILED (do not retry automatically: repeated failures can lock the account),
- * SURVEY_LOCK, PORTAL_UNAVAILABLE or LAYOUT_CHANGED.
+ * PORTAL_UNAVAILABLE or LAYOUT_CHANGED. Landing on the teacher surveys is a successful sign-in.
  */
-export async function loginToCms(session: PortalSession, creds: CmsCredentials): Promise<PageResponse> {
+export async function loginToCms(session: PortalSession, creds: CmsCredentials): Promise<CmsSignIn> {
   const loginUrl = `${CMS_ORIGIN}${CMS_PATHS.login}`;
   const page = await session.get(loginUrl);
   const hidden = extractHiddenFields(page.body);
@@ -91,8 +101,5 @@ export async function loginToCms(session: PortalSession, creds: CmsCredentials):
       portalMessage: extractLoginError(res.body),
     });
   }
-  if (isSurveyPage(res)) {
-    throw new PortalError("SURVEY_LOCK", "Teacher surveys must be filled before continuing", {});
-  }
-  return res;
+  return { surveysPending: isSurveyPage(res) };
 }

@@ -357,3 +357,43 @@
   font-size: 12.5px;
   line-height: 1.45;
 }
+
+/* ---------- Community service ---------- */
+
+.communityHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 4px 10px;
+}
+
+.communityHead .heading {
+  margin: 0;
+}
+
+.communityTotal {
+  white-space: nowrap;
+}
+
+.activities {
+  margin: 0;
+  padding: 4px 18px;
+  list-style: none;
+}
+
+.activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  padding: 12px 0;
+}
+
+.activity + .activity {
+  border-top: 1px solid var(--hairline);
+}
+
+.communityNote {
+  margin: 10px 4px 0;
+  font-size: 13px;
+}

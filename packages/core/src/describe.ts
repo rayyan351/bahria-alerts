@@ -22,7 +22,7 @@ export interface DescribeOptions {
 /** Which drawn icon the web app shows. Emails and notifications use `icon` (an emoji) instead. */
 export type AlertGlyph =
   | "assignment" | "lecture" | "quiz" | "announcement" | "deadline" | "file" | "solution" | "removed"
-  | "reminder" | "urgent" | "present" | "absent" | "result" | "seat" | "survey" | "account";
+  | "reminder" | "urgent" | "present" | "absent" | "result" | "seat" | "survey" | "account" | "community";
 
 /** How it should feel: urgent (act now), good, bad, or plain news. */
 export type AlertTone = "urgent" | "good" | "bad" | "news";
@@ -170,7 +170,35 @@ export function describeEvent(event: DescribableEvent, opts: DescribeOptions): A
     }
 
     case "survey_lock":
-      return { icon: "📋", glyph: "survey", tone: "urgent", label: "Teacher surveys are open", course: null, headline: "Your LMS is locked until you fill the teacher surveys on the CMS", detail: "Class alerts keep coming. Your own submission checks resume once the surveys are done." };
+      return { icon: "📋", glyph: "survey", tone: "urgent", label: "Teacher surveys are open", course: null, headline: "Your LMS is locked until the teacher surveys are done", detail: "Fill them on the CMS, or let Bahria Alerts fill them for you with answers you choose. Attendance and result alerts keep coming." };
+
+    case "surveys_filled": {
+      const filled = n(p.filled);
+      const remaining = n(p.remaining);
+      const word = (k: number) => (k === 1 ? "survey" : "surveys");
+      return remaining === 0
+        ? { icon: "✅", glyph: "survey", tone: "good", label: "Teacher surveys done", course: null, headline: `${filled} ${word(filled)} filled with your answers`, detail: "Your LMS is open again." }
+        : { icon: "📋", glyph: "survey", tone: "news", label: "Filling your teacher surveys", course: null, headline: `${filled} ${word(filled)} filled, ${remaining} to go`, detail: "The rest are filled at the next checks." };
+    }
+
+    case "survey_needs_you":
+      return {
+        icon: "📋", glyph: "survey", tone: "urgent", label: "A teacher survey needs you", course: s(p.courseTitle) || null,
+        headline: p.reason === "not_accepted" ? "The CMS didn't take a survey we filled" : "A survey asks something we can't answer for you",
+        detail: p.reason === "needs_about"
+          ? "Answer the few “About you” questions in Bahria Alerts, or fill it on the CMS."
+          : "Please fill it on the CMS. The others are still filled for you.",
+      };
+
+    case "community_hours": {
+      const total = typeof p.totalHours === "number" ? ` Total: ${hours(p.totalHours)}.` : "";
+      const prev = typeof p.previousHours === "number" ? p.previousHours : null;
+      return {
+        icon: "🤝", glyph: "community", tone: "good", label: prev === null ? "Community service credited" : "Community service hours updated", course: null,
+        headline: `${hours(n(p.hours))} for ${s(p.organization)}`,
+        detail: (prev === null ? `${s(p.semester)}.` : `Was ${hours(prev)}.`) + total,
+      };
+    }
 
     case "account_paused":
       return p.reason === "wrong_password"

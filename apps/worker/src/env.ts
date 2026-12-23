@@ -27,6 +27,8 @@ const schema = z.object({
    * is found. Optional: without it widgets refresh on their own every 30 minutes.
    */
   FCM_SERVICE_ACCOUNT: z.string().optional(),
+  /** Kill switch for filling teacher surveys for students who chose it. "off" stops every submission. */
+  SURVEY_AUTOFILL: z.enum(["on", "off"]).default("on"),
 });
 
 export type Env = z.infer<typeof schema>;

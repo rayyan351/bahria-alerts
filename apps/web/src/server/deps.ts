@@ -1,10 +1,10 @@
 import { connect, type Db } from "@bahria-alerts/db";
-import { BahriaPortalClient, type CmsCredentials } from "@bahria-alerts/portal-client";
+import { BahriaPortalClient, type CmsCredentials, type CmsSignIn } from "@bahria-alerts/portal-client";
 import { z } from "zod";
 
 /** The CMS sign-in is the only portal call the web app ever makes. */
 export interface SignInPortal {
-  signIn(creds: CmsCredentials): Promise<void>;
+  signIn(creds: CmsCredentials): Promise<CmsSignIn>;
 }
 
 export interface Logger {

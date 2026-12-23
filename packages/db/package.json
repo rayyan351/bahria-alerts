@@ -18,6 +18,8 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@bahria-alerts/core": "workspace:*",
+    "@bahria-alerts/portal-client": "workspace:*",
     "@electric-sql/pglite": "^0.5.16",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.23.1",

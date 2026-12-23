@@ -55,7 +55,46 @@ export default async function ExamsPage() {
           <p className={ui.emptyText}>Your grades and GPA are read from the CMS on your next check, and show up here.</p>
         </div>
       )}
+
+      {exams.community ? <Community community={exams.community} now={now} /> : null}
     </>
+  );
+}
+
+/* ---------- Community service: the total, then each credited activity ---------- */
+
+const hours = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} h`;
+const dayMonthYear = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function Community({ community, now }: { community: NonNullable<Exams["community"]>; now: Date }) {
+  return (
+    <section id="community" className={`${styles.block} rise`} style={{ ["--i" as string]: 3 }} aria-labelledby="community-title">
+      <div className={styles.communityHead}>
+        <h2 id="community-title" className={styles.heading}>
+          Community service
+        </h2>
+        <p className={styles.communityTotal}>
+          <span className={styles.barNumber}>{hours(community.totalHours)}</span> <span className={styles.muted}>credited</span>
+        </p>
+      </div>
+      {community.activities.length > 0 ? (
+        <ul className={`${ui.card} ${styles.activities}`}>
+          {community.activities.map((a, i) => (
+            <li key={`${a.semester}-${a.organization}-${i}`} className={styles.activity}>
+              <span className={styles.courseName}>{a.organization}</span>
+              <span className={styles.courseCredits}>
+                {[a.jobTitle, a.semester, a.completedOn ? dayMonthYear(a.completedOn) : null].filter(Boolean).join(" · ")}
+              </span>
+              <span className={styles.grade}>{hours(a.hours)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.muted}>No hours credited yet. You&apos;ll get an alert when some are.</p>
+      )}
+      <p className={`${styles.muted} ${styles.communityNote}`}>As your CMS shows them, checked {ago(new Date(community.checkedAt), now)}.</p>
+    </section>
   );
 }
 

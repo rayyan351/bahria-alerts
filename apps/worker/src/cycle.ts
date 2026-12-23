@@ -7,7 +7,8 @@ import { schema, type Db } from "@bahria-alerts/db";
 import { isPortalError, type BahriaPortalClient, type CmsCredentials, type CmsTimetableClass, type PortalErrorCode } from "@bahria-alerts/portal-client";
 import { isVaultError, open } from "@bahria-alerts/vault";
 import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
-import { seatingDue, syncResults, syncSeating } from "./exams.js";
+import { communityDue, seatingDue, syncCommunity, syncResults, syncSeating } from "./exams.js";
+import { activeAutoFill, clearPendingSurveys, handleSurveys } from "./surveys.js";
 import type { Logger } from "./logger.js";
 import { flushDeliveries } from "./notifier/deliver.js";
 import type { Mailer } from "./notifier/mailer.js";
@@ -27,7 +28,8 @@ export const TIMETABLE_EVERY_MS = 24 * HOUR;
 /** The parts of BahriaPortalClient the cycle uses. Tests pass a scripted fake. One instance = one student's session. */
 export type Portal = Pick<
   BahriaPortalClient,
-  "signIn" | "openLms" | "getLmsContext" | "getAssignments" | "getLectureNotes" | "getQuizzes" | "getAnnouncements" | "getAttendance" | "getResultSemesters" | "getTimetable" | "getExamSeating"
+  | "signIn" | "openLms" | "getLmsContext" | "getAssignments" | "getLectureNotes" | "getQuizzes" | "getAnnouncements" | "getAttendance" | "getResultSemesters"
+  | "getTimetable" | "getExamSeating" | "getCommunityServices" | "getSurveys" | "openSurvey" | "submitSurvey"
 >;
 
 export interface CycleDeps {
@@ -49,7 +51,12 @@ export interface CycleDeps {
   attendanceWarnBelow: number;
   /** No new student visit starts after this long, so a check always ends inside the function's time limit. */
   budgetMs?: number;
+  /** false = SURVEY_AUTOFILL=off: nobody's surveys are filled, whatever they chose. */
+  surveyAutofill?: boolean;
 }
+
+/** A visit stops starting new surveys after this long, so filling never eats the whole check. */
+export const SURVEY_VISIT_BUDGET_MS = 3 * MINUTE;
 
 /**
  * "full": the regular check (class pages, personal pages when due, then the mark watch).
@@ -232,17 +239,13 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
 
   const creds: CmsCredentials = { enrollment: a.enrollment, password: pw.password, campusId: a.campusId };
   const portal = deps.createPortal();
+  let surveysPending: boolean;
   try {
-    await portal.signIn(creds);
+    ({ surveysPending } = await portal.signIn(creds));
   } catch (err) {
     if (isPortalError(err, "LOGIN_FAILED")) {
       await noteLoginFailure(deps, a);
       problem("LOGIN_FAILED", label);
-      return;
-    }
-    if (isPortalError(err, "SURVEY_LOCK")) {
-      await noteSurveyLock(deps, a, result);
-      problem("SURVEY_LOCK", label);
       return;
     }
     throw err;
@@ -318,6 +321,50 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
         }
       }
     }
+    // Community service hours: like the seating plan, never holds up the rest of the visit.
+    if (await communityDue(deps, a.userId)) {
+      try {
+        result.stats.events += await syncCommunity(deps, portal, a.userId);
+        result.stats.pagesRead += 1;
+      } catch (err) {
+        const code = await tolerate(deps, a, err, `community:${label}`, problem, result);
+        if (!code) {
+          if (!isPortalError(err)) throw err;
+          log.warn("Could not read community services", { account: label, code: err.code });
+        }
+      }
+    }
+  }
+
+  // ----- teacher surveys: they lock the LMS, never the CMS pages. After the personal pages, so
+  // the attendance question is answered from attendance read just now. -----
+  let fillingLeft = false;
+  if (surveysPending) {
+    const fill = await activeAutoFill(deps, a.userId);
+    let remaining: number | null = null;
+    // Read the list on their own visits (for the app), and on every visit while we fill for them.
+    if (fill || run.personal) {
+      const visitStart = deps.now().getTime();
+      try {
+        const step = await handleSurveys(deps, portal, a, fill, () => deps.now().getTime() - visitStart < SURVEY_VISIT_BUDGET_MS, label);
+        result.stats.pagesRead += step.pagesRead;
+        result.stats.events += step.events;
+        remaining = step.remaining;
+        fillingLeft = fill !== null && step.remaining > 0 && step.adminNote === null;
+        if (step.adminNote) await adminAlert(deps, "survey", "Bahria Alerts: a survey wasn't accepted", step.adminNote);
+      } catch (err) {
+        if (!isPortalError(err) || err.code === "PORTAL_UNAVAILABLE") throw err;
+        if (!(await tolerate(deps, a, err, `surveys:${label}`, problem, result))) log.warn("Could not read the teacher surveys", { account: label, code: err.code });
+      }
+    }
+    if (remaining !== 0) {
+      // Filling for them: the "filled" / "needs you" alerts say it all, so the lock itself is silent.
+      await noteSurveyLock(deps, a, result, { silent: fill !== null });
+      problem("SURVEY_LOCK", label);
+      locked = true;
+      lastError = "SURVEY_LOCK";
+      personalOk = false; // their submissions (on the LMS) can't be read
+    }
   }
 
   // ----- LMS -----
@@ -347,6 +394,7 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
       a.surveyLockedAt = null;
       a.surveyLocked = false;
       await updateAccount(db, a.userId, { surveyLockedAt: null }, now);
+      await clearPendingSurveys(deps, a.userId);
     }
 
     const ctx = await withReauth(() => portal.getLmsContext());
@@ -423,7 +471,12 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
   await updateAccount(
     db,
     a.userId,
-    { lastErrorCode: lastError, ...(run.personal ? { nextCheckAt: nextPersonalCheckAt(now, afterClass), ...(personalOk ? { lastCheckedAt: now } : {}) } : {}) },
+    {
+      lastErrorCode: lastError,
+      ...(run.personal ? { nextCheckAt: nextPersonalCheckAt(now, afterClass), ...(personalOk ? { lastCheckedAt: now } : {}) } : {}),
+      // Surveys still to fill for them: carry on at the very next check.
+      ...(fillingLeft ? { nextCheckAt: now } : {}),
+    },
     now,
   );
 }
@@ -436,8 +489,8 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
 async function watchMarks(deps: CycleDeps, result: CycleResult, problem: Problem, memo: AttendanceMemo, overBudget: () => boolean): Promise<void> {
   const { db } = deps;
   const now = deps.now();
-  // Survey-locked students would only spend a sign-in; paused ones never sign in.
-  const accounts = (await loadAccounts(db, now)).filter((a) => a.status === "active" && !a.surveyLocked);
+  // Paused accounts never sign in. Survey-locked ones do: the surveys block the LMS, not attendance.
+  const accounts = (await loadAccounts(db, now)).filter((a) => a.status === "active");
   if (accounts.length === 0) return;
   const ids = accounts.map((a) => a.userId);
   const { weekDay, midnight } = pktDay(now);
@@ -504,11 +557,6 @@ async function watchVisit(deps: CycleDeps, a: Account, memo: AttendanceMemo, res
     if (isPortalError(err, "LOGIN_FAILED")) {
       await noteLoginFailure(deps, a);
       problem("LOGIN_FAILED", label);
-      return new Set();
-    }
-    if (isPortalError(err, "SURVEY_LOCK")) {
-      await noteSurveyLock(deps, a, result);
-      problem("SURVEY_LOCK", label);
       return new Set();
     }
     throw err;
@@ -619,16 +667,16 @@ async function pauseAccount(deps: CycleDeps, a: Account, status: "wrong_password
 }
 
 /** Tells the student once when teacher surveys start blocking their LMS. Cleared when their LMS opens again. */
-async function noteSurveyLock(deps: CycleDeps, a: Account, result: CycleResult): Promise<void> {
+async function noteSurveyLock(deps: CycleDeps, a: Account, result: CycleResult, opts: { silent: boolean } = { silent: false }): Promise<void> {
   if (a.surveyLockedAt) return;
   const now = deps.now();
   a.surveyLockedAt = now;
   a.surveyLocked = true;
   await deps.db.transaction(async (tx) => {
     await updateAccount(tx, a.userId, { surveyLockedAt: now }, now);
-    await recordEvent(tx, { kind: "survey_lock", audience: "personal", userId: a.userId, payload: {} });
+    if (!opts.silent) await recordEvent(tx, { kind: "survey_lock", audience: "personal", userId: a.userId, payload: {} });
   });
-  result.stats.events += 1;
+  if (!opts.silent) result.stats.events += 1;
 }
 
 /**

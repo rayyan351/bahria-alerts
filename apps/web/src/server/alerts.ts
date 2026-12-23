@@ -34,7 +34,9 @@ export interface Alert {
 /** Picks the button for an alert. Exported for tests. */
 export function alertAction(kind: string): AlertAction | null {
   if (kind === "account_paused") return { label: "Sign in again", href: "/signin", external: false, primary: true };
-  if (kind === "survey_lock") return { label: "Open the CMS", href: CMS_LOGIN_URL, external: true, primary: true };
+  if (kind === "survey_lock" || kind === "survey_needs_you") return { label: "Teacher surveys", href: "/surveys", external: false, primary: true };
+  if (kind === "surveys_filled") return { label: "See what was sent", href: "/surveys", external: false, primary: false };
+  if (kind === "community_hours") return { label: "See your hours", href: "/exams#community", external: false, primary: false };
   if (kind === "attendance_marked") return { label: "See your attendance", href: "/attendance", external: false, primary: false };
   if (kind === "seating_plan") return { label: "See your seating plan", href: "/exams#seating", external: false, primary: true };
   if (kind === "gpa_posted" || kind === "result_posted") return { label: "See your results", href: "/exams", external: false, primary: false };

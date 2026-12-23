@@ -14,6 +14,9 @@ export type EventKind =
   | "gpa_posted"
   | "seating_plan"
   | "survey_lock"
+  | "surveys_filled"
+  | "survey_needs_you"
+  | "community_hours"
   | "account_paused";
 
 /** Who may receive an event. "personal" events hold one student's own data and go only to them. */

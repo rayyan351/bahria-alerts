@@ -9,6 +9,8 @@ export const CMS_PATHS = {
   goToLms: "/Sys/Common/GoToLMS.aspx",
   timetable: "/Sys/Student/CourseRegistration/TimeTable.aspx",
   examSeating: "/Sys/Student/ExamSeatingPlan/ExamSeats",
+  surveys: "/Sys/Student/QualityAssurance/QualityAssuranceSurveys.aspx",
+  communityServices: "/Sys/Student/Exams/CommunityServices.aspx",
 } as const;
 
 export const LMS_PATHS = {

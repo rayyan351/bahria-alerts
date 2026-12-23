@@ -98,6 +98,23 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </ul>
       </section>
 
+      <section className={ui.section} aria-labelledby="surveys">
+        <h2 id="surveys" className={ui.sectionTitle}>
+          Teacher surveys
+        </h2>
+        <ul className={`${ui.card} ${ui.list}`}>
+          <li>
+            <Link href="/surveys" className={ui.row}>
+              <span className={ui.rowMain}>
+                <span className={ui.rowTitle}>Fill them yourself, or let us</span>
+                <span className={ui.rowSub}>{status.surveyLocked ? "Surveys are blocking your LMS right now" : "Choose answers before surveys open"}</span>
+              </span>
+              <Chevron />
+            </Link>
+          </li>
+        </ul>
+      </section>
+
       <section className={ui.section} aria-labelledby="widget-title" id="widget">
         <h2 id="widget-title" className={ui.sectionTitle}>
           Home screen widget (Android)

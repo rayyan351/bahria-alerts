@@ -1,19 +1,22 @@
-import { diffGpa, diffResults, diffSeating, keyResults, type SemesterSummary } from "@bahria-alerts/core";
+import { activityKey, diffCommunity, diffGpa, diffResults, diffSeating, keyResults, type SemesterSummary } from "@bahria-alerts/core";
 import { schema } from "@bahria-alerts/db";
 import { eq } from "drizzle-orm";
 import type { CycleDeps, Portal } from "./cycle.js";
 import { pgSafe, recordEvent } from "./store.js";
 
 /*
- * A student's own exam pages on the CMS: results (grades, GPA, CGPA) and the exam seating plan.
- * Both are personal: stored per student, alerted only to them, deleted with their account.
+ * A student's own exam pages on the CMS: results (grades, GPA, CGPA), the exam seating plan and
+ * community service hours. All personal: stored per student, alerted only to them, deleted with
+ * their account.
  */
 
-const { examSeating, resultSemesters, resultSnapshots } = schema;
+const { communityServices, examSeating, portalAccounts, resultSemesters, resultSnapshots } = schema;
 const HOUR = 3_600_000;
 
 /** The seating plan page is read at most this often per student: one extra CMS page, and plans come out days before exams. */
 export const SEATING_EVERY_MS = 3 * HOUR;
+/** Community service hours are credited a few times a semester: the page is read at most this often per student. */
+export const COMMUNITY_EVERY_MS = 3 * HOUR;
 
 /**
  * Reads the results page: per-course grades (a "result posted" alert each) and each semester's GPA
@@ -91,5 +94,43 @@ export async function syncSeating(deps: CycleDeps, portal: Portal, userId: strin
     await tx.insert(examSeating).values({ userId, ...values }).onConflictDoUpdate({ target: examSeating.userId, set: values });
     for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload, createdAt: now });
     return { events: found.length, unreadable: plan.state === "published" && tables.length === 0 };
+  });
+}
+
+/** Whether this student's community services page is due a read. */
+export async function communityDue(deps: CycleDeps, userId: string): Promise<boolean> {
+  const [row] = await deps.db.select({ at: portalAccounts.communityCheckedAt }).from(portalAccounts).where(eq(portalAccounts.userId, userId));
+  return !row?.at || deps.now().getTime() - row.at.getTime() >= COMMUNITY_EVERY_MS;
+}
+
+/**
+ * Reads the community services page: an alert for each newly credited activity (or changed hours),
+ * with the new total. The first read is a silent baseline. A page that suddenly shows nothing while
+ * activities are stored is not trusted: the stored ones stay, so they can never be announced twice.
+ */
+export async function syncCommunity(deps: CycleDeps, portal: Portal, userId: string): Promise<number> {
+  const page = await portal.getCommunityServices();
+  const now = deps.now();
+
+  return deps.db.transaction(async (tx) => {
+    const [account] = await tx.select({ at: portalAccounts.communityCheckedAt }).from(portalAccounts).where(eq(portalAccounts.userId, userId));
+    const prev = await tx.select().from(communityServices).where(eq(communityServices.userId, userId));
+    await tx.update(portalAccounts).set({ communityCheckedAt: now }).where(eq(portalAccounts.userId, userId));
+    if (page.activities.length === 0 && prev.length > 0) {
+      deps.log.warn("The community services page showed nothing; keeping the stored activities");
+      return 0;
+    }
+
+    const found = diffCommunity(account?.at ? prev : null, page.activities, page.totalHours);
+    const firstSeen = new Map(prev.map((p) => [p.activityKey, p.firstSeenAt]));
+    await tx.delete(communityServices).where(eq(communityServices.userId, userId));
+    const rows = new Map(page.activities.map((a) => [activityKey(a), a]));
+    if (rows.size > 0) {
+      await tx.insert(communityServices).values(
+        [...rows].map(([key, a]) => pgSafe({ userId, activityKey: key, ...a, firstSeenAt: firstSeen.get(key) ?? now })),
+      );
+    }
+    for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload, createdAt: now });
+    return found.length;
   });
 }

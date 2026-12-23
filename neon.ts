@@ -29,6 +29,8 @@ export default defineConfig({
         VAPID_SUBJECT: optional("VAPID_SUBJECT"),
         // Wakes Android widgets the moment a mark is found (Firebase service account JSON, base64).
         FCM_SERVICE_ACCOUNT: optional("FCM_SERVICE_ACCOUNT"),
+        // "off" stops filling teacher surveys for everyone who chose "Fill them for me". Default: on.
+        SURVEY_AUTOFILL: optional("SURVEY_AUTOFILL"),
       },
     },
   },

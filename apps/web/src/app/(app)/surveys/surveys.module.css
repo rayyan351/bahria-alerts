@@ -1,0 +1,287 @@
+/*
+ * Teacher surveys: a two-way choice, then calm sections. Cards for what you change, hairlines inside.
+ */
+
+.choice {
+  margin-top: 8px;
+}
+
+.stack {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.hint {
+  margin: -4px 4px 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.note {
+  margin-top: 16px;
+}
+
+.footnote {
+  margin-top: 28px;
+}
+
+/* ---------- Filling is on ---------- */
+
+.on {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.onTitle {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Presets: radio rows ---------- */
+
+.options {
+  display: grid;
+  padding: 4px 0;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 14px 18px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.option + .option {
+  border-top: 1px solid var(--hairline);
+}
+
+.option input,
+.agree input {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--brand);
+}
+
+.optionTitle {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.optionSub {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ---------- Fields ---------- */
+
+.fields {
+  display: grid;
+  gap: 14px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.textarea {
+  min-height: 72px;
+  resize: vertical;
+  font: inherit;
+  font-size: 16px;
+}
+
+/* ---------- Course rows and form panels (details) ---------- */
+
+.courses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.courses > li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+.course > summary,
+.form > summary {
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.course > summary::-webkit-details-marker,
+.form > summary::-webkit-details-marker {
+  display: none;
+}
+
+.courseHead,
+.formHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 18px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.courseHead:focus-visible,
+.formHead:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: var(--radius-s);
+}
+
+.courseState,
+.kind {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.kind {
+  white-space: normal;
+}
+
+.courseBody,
+.formBody {
+  display: grid;
+  gap: 14px;
+  padding: 0 18px 18px;
+  animation: reveal 260ms var(--out) both;
+}
+
+.forms {
+  display: grid;
+  gap: 10px;
+}
+
+.group {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group + .group {
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.group legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auto {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.auto span {
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.auto span::before {
+  content: "· ";
+}
+
+/* ---------- Review ---------- */
+
+.lines {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0 18px 18px;
+  list-style: none;
+  animation: reveal 260ms var(--out) both;
+}
+
+.lines li {
+  display: grid;
+  gap: 2px;
+}
+
+.q {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.a {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.none {
+  color: var(--text-2);
+  font-size: 14px;
+  font-style: italic;
+}
+
+.source {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-style: normal;
+}
+
+.footer {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.agree {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .courseBody,
+  .formBody,
+  .lines {
+    animation: none;
+  }
+}

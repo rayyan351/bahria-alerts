@@ -3,7 +3,7 @@ import { schema } from "@bahria-alerts/db";
 import { eq } from "drizzle-orm";
 import type { WebDeps } from "./deps.js";
 
-const { examSeating, resultSemesters, resultSnapshots } = schema;
+const { communityServices, examSeating, portalAccounts, resultSemesters, resultSnapshots } = schema;
 
 export interface ResultCourse {
   code: string;
@@ -28,6 +28,15 @@ export interface SeatingPlanTable {
   rows: string[][];
 }
 
+export interface CommunityActivityView {
+  semester: string;
+  organization: string;
+  jobTitle: string | null;
+  /** "2026-12-03", or null. */
+  completedOn: string | null;
+  hours: number;
+}
+
 export interface Exams {
   /** The student's CGPA now (after the newest semester that has one), or null before any is posted. */
   cgpa: { value: number; after: string } | null;
@@ -40,14 +49,18 @@ export interface Exams {
     publishedAt: string | null;
     checkedAt: string;
   } | null;
+  /** Credited community service, newest first. Null until the checker has read the page once. */
+  community: { totalHours: number; activities: CommunityActivityView[]; checkedAt: string } | null;
 }
 
 /** One student's results and seating plan, as the checker last read them from their CMS. Personal: never shared. */
 export async function getExams(deps: WebDeps, userId: string): Promise<Exams> {
-  const [semesterRows, courseRows, [seatingRow]] = await Promise.all([
+  const [semesterRows, courseRows, [seatingRow], communityRows, [account]] = await Promise.all([
     deps.db.select().from(resultSemesters).where(eq(resultSemesters.userId, userId)),
     deps.db.select().from(resultSnapshots).where(eq(resultSnapshots.userId, userId)),
     deps.db.select().from(examSeating).where(eq(examSeating.userId, userId)),
+    deps.db.select().from(communityServices).where(eq(communityServices.userId, userId)),
+    deps.db.select({ communityCheckedAt: portalAccounts.communityCheckedAt }).from(portalAccounts).where(eq(portalAccounts.userId, userId)),
   ]);
 
   const coursesBySemester = new Map<string, ResultCourse[]>();
@@ -71,6 +84,15 @@ export async function getExams(deps: WebDeps, userId: string): Promise<Exams> {
           tables: seatingRow.state === "published" ? seatingRow.tables : [],
           publishedAt: seatingRow.publishedAt?.toISOString() ?? null,
           checkedAt: seatingRow.checkedAt.toISOString(),
+        }
+      : null,
+    community: account?.communityCheckedAt
+      ? {
+          totalHours: communityRows.reduce((n, a) => n + a.hours, 0),
+          activities: [...communityRows]
+            .sort((a, b) => (b.completedOn ?? "").localeCompare(a.completedOn ?? "") || a.organization.localeCompare(b.organization))
+            .map((a) => ({ semester: a.semester, organization: a.organization, jobTitle: a.jobTitle, completedOn: a.completedOn, hours: a.hours })),
+          checkedAt: account.communityCheckedAt.toISOString(),
         }
       : null,
   };

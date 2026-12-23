@@ -1,9 +1,11 @@
+import type { SurveyPrefs } from "@bahria-alerts/core";
 import { z } from "zod";
 import { deleteMyData, getAccountStatus, setCourseMuted } from "./account.js";
 import { listAlerts } from "./alerts.js";
 import { getAttendance } from "./attendance.js";
 import { getCourse, getCourses } from "./courses.js";
 import { getExams } from "./exams.js";
+import { getSurveys, prefsInput, previewSurveys, saveInput, saveSurveyPrefs } from "./surveys.js";
 import { getToday } from "./today.js";
 import { createWidgetKey, removeWidgetKey, requireWidgetKey, revokeOwnWidgetKey, saveWidgetPushToken, widgetToday } from "./widget.js";
 import type { WebDeps } from "./deps.js";
@@ -142,6 +144,37 @@ export const exams = route(async (req, deps) => {
   const s = await requireSession(deps, req);
   return json(await getExams(deps, s.userId));
 });
+
+/** Survey answers with comments can pass the usual 8 KB. */
+const SURVEY_BODY_BYTES = 48 * 1024;
+
+/** GET /api/surveys: pending teacher surveys, how they'll be filled, and what was sent. */
+export const surveys = route(async (req, deps) => {
+  const s = await requireSession(deps, req);
+  return json(await getSurveys(deps, s.userId));
+});
+
+/** PUT /api/surveys: "I'll fill them myself", or "Fill them for me" with these answers (needs confirm: true). */
+export const saveSurveys = route(
+  async (req, deps) => {
+    const s = await requireSession(deps, req);
+    const input = await readJson(req, saveInput, { maxBytes: SURVEY_BODY_BYTES });
+    await saveSurveyPrefs(deps, s.userId, input);
+    deps.log.info("Saved survey choice", { mode: input.mode });
+    return json({ ok: true });
+  },
+  { write: true },
+);
+
+/** POST /api/surveys/preview: exactly what these answers would send, survey by survey. Changes nothing. */
+export const previewSurveyAnswers = route(
+  async (req, deps) => {
+    const s = await requireSession(deps, req);
+    const { prefs } = await readJson(req, z.object({ prefs: prefsInput }), { maxBytes: SURVEY_BODY_BYTES });
+    return json({ surveys: await previewSurveys(deps, s.userId, prefs as SurveyPrefs) });
+  },
+  { write: true },
+);
 
 /** GET /api/today: today's classes, whether each was marked, and the next day with classes. */
 export const today = route(async (req, deps) => {

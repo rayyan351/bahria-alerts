@@ -30,12 +30,11 @@ export async function signInWithCms(deps: WebDeps, input: SignInInput, ip: strin
 
   let surveyLocked = false;
   try {
-    await deps.createPortal().signIn({ enrollment, password: input.password, campusId: input.campusId });
+    // Landing on the teacher surveys is still a good sign-in: the password is right.
+    ({ surveysPending: surveyLocked } = await deps.createPortal().signIn({ enrollment, password: input.password, campusId: input.campusId }));
   } catch (err) {
     if (isPortalError(err, "LOGIN_FAILED")) throw new HttpError(401, "WRONG_PASSWORD", "The CMS didn't accept that enrollment number and password.");
-    // The CMS accepted the password but sent us to the teacher surveys: the account is real.
-    if (isPortalError(err, "SURVEY_LOCK")) surveyLocked = true;
-    else if (isPortalError(err, "LAYOUT_CHANGED")) {
+    if (isPortalError(err, "LAYOUT_CHANGED")) {
       deps.log.error("CMS sign-in page changed", { code: err.code });
       throw new HttpError(502, "PORTAL_CHANGED", "The CMS sign-in page changed. We've been told and are fixing it.");
     } else if (isPortalError(err)) {

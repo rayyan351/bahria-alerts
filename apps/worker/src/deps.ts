@@ -30,6 +30,7 @@ export async function buildDeps(env: Env, handle: DbHandle, log: Logger): Promis
     log,
     now: () => new Date(),
     attendanceWarnBelow: env.ATTENDANCE_WARN_BELOW,
+    surveyAutofill: env.SURVEY_AUTOFILL === "on",
   };
 }
 

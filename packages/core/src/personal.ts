@@ -11,7 +11,7 @@ export interface AttendanceSnapshot {
 }
 
 export interface PersonalEvent {
-  kind: "attendance_marked" | "result_posted" | "gpa_posted" | "seating_plan";
+  kind: "attendance_marked" | "result_posted" | "gpa_posted" | "seating_plan" | "community_hours";
   payload: Record<string, unknown>;
 }
 

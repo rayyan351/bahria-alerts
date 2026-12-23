@@ -9,7 +9,9 @@
  */
 import { connect, schema } from "@bahria-alerts/db";
 import { eq } from "drizzle-orm";
+import { parseSurveyForm } from "@bahria-alerts/portal-client";
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 process.loadEnvFile(new URL("../.env.local", import.meta.url));
 const url = process.env.DATABASE_URL;
@@ -130,6 +132,25 @@ try {
       payload: { courseCode: "CSL 221", courseTitle: "Data Structures & Algorithm Lab", presentDelta: 3, absentDelta: 0, presentHours: 27, absentHours: 3, totalHours: 30 },
     });
   }
+
+  // Teacher surveys blocking the LMS (both real forms, from the scrubbed fixtures), and credited community service.
+  for (const n of [1, 10]) {
+    const form = parseSurveyForm({
+      url: "https://cms.bahria.edu.pk/Sys/Student/QualityAssurance/SurveyStudentCourseWise.aspx",
+      body: readFileSync(new URL(`../../../packages/portal-client/test/fixtures/cms/survey-form-${n}.html`, import.meta.url), "utf8"),
+    });
+    await db.insert(schema.surveyForms).values({ formName: form.formName, formNumber: n, questions: form.questions, seenAt: now })
+      .onConflictDoUpdate({ target: schema.surveyForms.formName, set: { questions: form.questions, seenAt: now } });
+    for (const title of ["Linear Algebra", "Data Structures & Algorithm", "Communication Skills"]) {
+      const label = `On-Campus ${title} BS (XX)-3 (A) Morning`;
+      await db.insert(schema.surveyPending).values({ userId, surveyKey: `Fall-2026|${form.formName}|${label}`, semester: "Fall-2026", formName: form.formName, courseLabel: label, seenAt: now });
+    }
+  }
+  await db.update(schema.portalAccounts).set({ surveyLockedAt: ago(3 * HOUR), communityCheckedAt: ago(40 * MIN) }).where(eq(schema.portalAccounts.userId, userId));
+  await db.insert(schema.communityServices).values([
+    { userId, activityKey: "demo-1", semester: "Fall-2026", organization: "Food packing drive", jobTitle: "Volunteer", completedOn: "2026-12-03", hours: 4 },
+    { userId, activityKey: "demo-2", semester: "Spring-2026", organization: "Tree plantation drive", jobTitle: null, completedOn: "2026-04-14", hours: 3 },
+  ]);
 
   const token = randomBytes(32).toString("base64url");
   await db.insert(schema.sessions).values({ tokenHash: createHash("sha256").update(token).digest("hex"), userId, expiresAt: new Date(now.getTime() + 7 * 24 * HOUR), userAgent: "seed-demo" });

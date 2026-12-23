@@ -16,6 +16,7 @@ const REAL_LOGIN_ERROR =
 const CMS = "https://cms.bahria.edu.pk";
 const LMS = "https://lms.bahria.edu.pk";
 const CREDS = { enrollment: "02-000000-000", password: "s3cret-pass" };
+const SURVEYS = "/Sys/Student/QualityAssurance/QualityAssuranceSurveys.aspx";
 
 let agent: MockAgent;
 let client: BahriaPortalClient;
@@ -120,7 +121,7 @@ describe("sign in", () => {
   it("retries GETs on 5xx and then succeeds", async () => {
     cms().intercept({ path: "/Logins/Student/Login.aspx", method: "GET" }).reply(502, "bad gateway");
     mockSuccessfulLogin();
-    await expect(client.signIn(CREDS)).resolves.toBeUndefined();
+    await expect(client.signIn(CREDS)).resolves.toEqual({ surveysPending: false });
   });
 
   it("gives up after the configured retries", async () => {
@@ -175,6 +176,21 @@ describe("LMS single sign-on", () => {
       .reply(200, "<title>Surveys</title>");
 
     await client.signIn(CREDS);
+    await expectCode(client.openLms(), "SURVEY_LOCK");
+  });
+
+  it("signing in while surveys are pending works: CMS pages open, only the LMS is blocked (live, 23 Dec 2026)", async () => {
+    cms().intercept({ path: "/Logins/Student/Login.aspx", method: "GET" }).reply(200, cmsLoginPage());
+    cms()
+      .intercept({ path: "/Logins/Student/Login.aspx", method: "POST" })
+      .reply(302, "", { headers: { location: SURVEYS, "set-cookie": "ASP.NET_SessionId=s1; path=/" } });
+    cms().intercept({ path: SURVEYS, method: "GET" }).reply(200, readFixture("cms/survey-list.html"));
+    cms().intercept({ path: "/Sys/Student/ClassAttendance/StudentWiseAttendance.aspx", method: "GET" }).reply(200, readFixture("cms/attendance.reconstructed.html"));
+    cms().intercept({ path: "/Sys/Common/GoToLMS.aspx", method: "GET" }).reply(302, "", { headers: { location: SURVEYS } });
+    cms().intercept({ path: SURVEYS, method: "GET" }).reply(200, readFixture("cms/survey-list.html"));
+
+    expect(await client.signIn(CREDS)).toEqual({ surveysPending: true });
+    expect((await client.getAttendance()).length).toBeGreaterThan(0);
     await expectCode(client.openLms(), "SURVEY_LOCK");
   });
 
@@ -280,5 +296,75 @@ describe("hardening", () => {
     expect(isPortalUrl("https://bahria.edu.pk.evil.example/")).toBe(false);
     expect(isPortalUrl("https://evilbahria.edu.pk/")).toBe(false);
     expect(isPortalUrl("not a url")).toBe(false);
+  });
+});
+
+describe("teacher surveys", () => {
+  const LIST = readFixture("cms/survey-list.html");
+  const FORM10 = readFixture("cms/survey-form-10.html");
+  const SUCCESS = '<div class="alert alert-success alert-dismissible"><button class="close">×</button><strong>Success!</strong> Survey has been submitted.</div>';
+  /** The list after the CMS took the first Form-10 survey: that row is gone. */
+  const listWithout = (formNumber: number) => {
+    let dropped = false;
+    return LIST.replace(/<tr>(?:(?!<\/tr>)[\s\S])*?<\/tr>/g, (tr) => {
+      if (!dropped && tr.includes(`(Survey Form-${formNumber})`)) {
+        dropped = true;
+        return "";
+      }
+      return tr;
+    });
+  };
+
+  async function openFirstForm10() {
+    mockSuccessfulLogin();
+    cms().intercept({ path: SURVEYS, method: "GET" }).reply(200, LIST);
+    await client.signIn(CREDS);
+    const list = await client.getSurveys();
+    const item = list.find((s) => s.formNumber === 10)!;
+    cms().intercept({ path: (p) => p.startsWith("/Sys/Student/QualityAssurance/SurveyStudentCourseWise.aspx?v="), method: "GET" }).reply(200, FORM10);
+    const form = await client.openSurvey(item);
+    const answers = Object.fromEntries(form.questions.filter((q) => q.kind === "choice").map((q) => [q.name, q.options[1]!.value]));
+    return { item, form, answers };
+  }
+
+  it("submits one survey as a browser would and confirms it from the list the CMS lands on", async () => {
+    const { item, form, answers } = await openFirstForm10();
+    let posted: URLSearchParams | undefined;
+    cms()
+      .intercept({ path: (p) => p.startsWith("/Sys/Student/QualityAssurance/SurveyStudentCourseWise.aspx?v="), method: "POST" })
+      .reply((opts) => {
+        posted = new URLSearchParams(String(opts.body));
+        return { statusCode: 302, data: "", responseOptions: { headers: { location: SURVEYS } } };
+      });
+    cms().intercept({ path: SURVEYS, method: "GET" }).reply(200, listWithout(10).replace('<div id="pageAlerts_up">', `<div id="pageAlerts_up">${SUCCESS}`));
+
+    expect(await client.submitSurvey(item, form, answers)).toEqual({ remaining: 3 });
+    expect(posted!.get("__EVENTTARGET")).toBe("ctl00$BodyPH$surveyUserControl$btnSubmit");
+    expect(posted!.get(form.questions[0]!.name)).toBe(form.questions[0]!.options[1]!.value);
+    expect(posted!.get("__VIEWSTATE")).toBe("FAKE-VIEWSTATE");
+  });
+
+  it("not confirmed when the survey is still pending or the success message is missing; never re-posted", async () => {
+    const { item, form, answers } = await openFirstForm10();
+    let posts = 0;
+    cms()
+      .intercept({ path: (p) => p.startsWith("/Sys/Student/QualityAssurance/SurveyStudentCourseWise.aspx?v="), method: "POST" })
+      .reply(() => {
+        posts += 1;
+        return { statusCode: 302, data: "", responseOptions: { headers: { location: SURVEYS } } };
+      })
+      .persist();
+    cms().intercept({ path: SURVEYS, method: "GET" }).reply(200, LIST); // still pending
+    const err = await expectCode(client.submitSurvey(item, form, answers), "SURVEY_NOT_ACCEPTED");
+    expect((err as { details: { stillPending: boolean } }).details.stillPending).toBe(true);
+
+    cms().intercept({ path: SURVEYS, method: "GET" }).reply(200, listWithout(10)); // gone, but no "Success!"
+    await expectCode(client.submitSurvey(item, form, answers), "SURVEY_NOT_ACCEPTED");
+    expect(posts).toBe(2);
+  });
+
+  it("refuses to send answers the form can't take, before posting anything", async () => {
+    const { item, form } = await openFirstForm10();
+    await expectCode(client.submitSurvey(item, form, {}), "SURVEY_ANSWERS_INVALID");
   });
 });

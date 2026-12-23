@@ -8,6 +8,8 @@ export type PortalErrorCode =
   | "LMS_HANDOFF_FAILED" // GoToLMS did not land on the LMS
   | "SURVEY_LOCK" // mandatory teacher surveys block the LMS
   | "LAYOUT_CHANGED" // page structure is not what the parser expects
+  | "SURVEY_ANSWERS_INVALID" // survey answers a browser couldn't send (unknown question, missing required answer...)
+  | "SURVEY_NOT_ACCEPTED" // a submitted survey is still pending afterwards
   | "TOO_MANY_REDIRECTS";
 
 export class PortalError extends Error {

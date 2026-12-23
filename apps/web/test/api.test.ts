@@ -8,6 +8,9 @@ import type { Logger, SignInPortal, WebDeps } from "../src/server/deps.js";
 import { alertAction } from "../src/server/alerts.js";
 import * as api from "../src/server/routes.js";
 import { SESSION_COOKIE } from "../src/server/session.js";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseSurveyForm } from "@bahria-alerts/portal-client";
 
 /*
  * Every API route against a real Postgres engine (PGlite, in memory) and a fake CMS sign-in.
@@ -25,12 +28,15 @@ class FakeCms {
   /** Error codes to throw on the next sign-ins, in order. */
   failures: PortalErrorCode[] = [];
   calls: string[] = [];
+  /** Sign-in lands on the teacher surveys (the password is still right). */
+  surveysPending = false;
   portal = (): SignInPortal => ({
     signIn: async (c: CmsCredentials) => {
       this.calls.push(c.enrollment);
       const code = this.failures.shift();
       if (code) throw new PortalError(code, `fake ${code}`);
       if (this.passwords[c.enrollment] !== c.password) throw new PortalError("LOGIN_FAILED", "rejected");
+      return { surveysPending: this.surveysPending };
     },
   });
 }
@@ -147,8 +153,8 @@ describe("signing in with the CMS account", () => {
     expect((await body(changed)).error.code).toBe("PORTAL_CHANGED");
   });
 
-  it("a teacher-survey lock still means the password is right", async () => {
-    cms.failures = ["SURVEY_LOCK"];
+  it("landing on the teacher surveys still means the password is right (live, 23 Dec 2026)", async () => {
+    cms.surveysPending = true;
     expect((await signIn()).status).toBe(200);
     const [acc] = await handle.db.select().from(schema.portalAccounts);
     expect(acc!.surveyLockedAt).toEqual(clock);
@@ -377,7 +383,7 @@ describe("buttons on alerts", () => {
     expect(by.done).toMatchObject({ action: null, submitted: true });
     expect(by.attendance_marked.action).toEqual({ label: "See your attendance", href: "/attendance", external: false, primary: false });
     expect(by.account_paused.action).toEqual({ label: "Sign in again", href: "/signin", external: false, primary: true });
-    expect(by.survey_lock.action).toMatchObject({ label: "Open the CMS", external: true });
+    expect(by.survey_lock.action).toMatchObject({ label: "Teacher surveys", href: "/surveys", external: false });
     expect(JSON.stringify(res)).not.toContain("lms.bahria.edu.pk");
   });
 
@@ -475,7 +481,7 @@ describe("exams", () => {
 
   it("is empty before the first check, hides a taken-down plan's tables, and needs you signed in", async () => {
     const sara = await signedIn();
-    expect(await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).toEqual({ cgpa: null, semesters: [], seating: null });
+    expect(await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).toEqual({ cgpa: null, semesters: [], seating: null, community: null });
     await handle.db.insert(schema.examSeating).values({ userId: sara.userId, state: "none", checkedAt: clock, tables: [{ caption: null, headers: [], rows: [["stale"]] }] });
     expect((await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).seating).toEqual({ state: "none", tables: [], publishedAt: null, checkedAt: clock.toISOString() });
     expect((await api.exams(req("GET", "/api/exams"), deps, {})).status).toBe(401);
@@ -701,5 +707,119 @@ describe("courses", () => {
 describe("public config", () => {
   it("hands the browser the push public key", async () => {
     expect(await body(await api.config(req("GET", "/api/config"), deps, {}))).toEqual({ vapidPublicKey: "BPublicVapidKey" });
+  });
+});
+
+describe("community service", () => {
+  it("shows the credited activities, newest first, with the total; null before the first read", async () => {
+    const sara = await signedIn();
+    const get = async () => (await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).community;
+    expect(await get()).toBeNull();
+    await handle.db.update(schema.portalAccounts).set({ communityCheckedAt: clock }).where(eq(schema.portalAccounts.userId, sara.userId));
+    await handle.db.insert(schema.communityServices).values([
+      { userId: sara.userId, activityKey: "a", semester: "Fall-2025", organization: "Tree plantation drive", completedOn: "2025-10-14", hours: 3 },
+      { userId: sara.userId, activityKey: "b", semester: "Fall-2026", organization: "Food packing drive", completedOn: "2026-12-03", hours: 4 },
+    ]);
+    expect(await get()).toEqual({
+      totalHours: 7, checkedAt: clock.toISOString(),
+      activities: [
+        { semester: "Fall-2026", organization: "Food packing drive", jobTitle: null, completedOn: "2026-12-03", hours: 4 },
+        { semester: "Fall-2025", organization: "Tree plantation drive", jobTitle: null, completedOn: "2025-10-14", hours: 3 },
+      ],
+    });
+    expect(alertAction("community_hours")?.href).toBe("/exams#community");
+  });
+});
+
+describe("teacher surveys", () => {
+  const fixture = (name: string) =>
+    parseSurveyForm({
+      url: "https://cms.bahria.edu.pk/Sys/Student/QualityAssurance/SurveyStudentCourseWise.aspx?v=x",
+      body: readFileSync(fileURLToPath(new URL(`../../../packages/portal-client/test/fixtures/cms/${name}`, import.meta.url)), "utf8"),
+    });
+  const FORM1 = fixture("survey-form-1.html");
+  const FORM10 = fixture("survey-form-10.html");
+  const ABOUT = { study: "Full Time", disabled: "No", gender: "Male", ageGroup: "22-29", campus: "Collaborative" };
+  const prefs = (over: Record<string, unknown> = {}) => ({ base: { preset: "agree" }, courses: {}, about: ABOUT, attendance: "auto", ...over });
+
+  async function seed(userId: string) {
+    await handle.db.insert(schema.surveyForms).values([
+      { formName: FORM1.formName, formNumber: 1, questions: FORM1.questions, seenAt: clock },
+      { formName: FORM10.formName, formNumber: 10, questions: FORM10.questions, seenAt: clock },
+    ]);
+    const label = "On-Campus Linear Algebra BS (XX)-1 (A) Morning";
+    await handle.db.insert(schema.surveyPending).values([
+      { userId, surveyKey: `Fall-2026|${FORM10.formName}|${label}`, semester: "Fall-2026", formName: FORM10.formName, courseLabel: label, seenAt: clock },
+      { userId, surveyKey: `Fall-2026|${FORM1.formName}|${label}`, semester: "Fall-2026", formName: FORM1.formName, courseLabel: label, seenAt: clock },
+    ]);
+    await handle.db.insert(schema.attendanceSnapshots).values({ userId, courseCode: "GSC 121", courseTitle: "Linear Algebra", presentHours: 15, absentHours: 5, totalHours: 20, percentage: 75 });
+    await handle.db.update(schema.portalAccounts).set({ surveyLockedAt: clock, nextCheckAt: new Date(clock.getTime() + 2 * 60 * MIN) }).where(eq(schema.portalAccounts.userId, userId));
+  }
+
+  it("shows what's pending, by course name and form kind, with both forms' questions; manual until they choose", async () => {
+    const sara = await signedIn();
+    await seed(sara.userId);
+    const res = await body(await api.surveys(req("GET", "/api/surveys", { cookie: sara.cookie }), deps, {}));
+    expect(res).toMatchObject({ locked: true, mode: "manual", confirmedAt: null, needsAbout: true, history: [] });
+    expect(res.pending.map((p: { course: string; kind: string }) => `${p.course} · ${p.kind}`)).toEqual(["Linear Algebra · Course evaluation", "Linear Algebra · Teacher evaluation"]);
+    expect(res.forms.map((f: { kind: string }) => f.kind)).toEqual(["Course evaluation", "Teacher evaluation"]);
+    expect(res.forms[1].groups.map((g: { name: string }) => g.name)).toEqual(["Instructor", "Course", "Comments"]);
+    expect(res.presets.map((p: { id: string }) => p.id)).toEqual(["agree", "mixed_positive", "neutral"]);
+    expect((await api.surveys(req("GET", "/api/surveys"), deps, {})).status).toBe(401);
+  });
+
+  it("previews exactly what would be sent, and says what it can't answer", async () => {
+    const sara = await signedIn();
+    await seed(sara.userId);
+    const preview = async (p: unknown) => (await body(await api.previewSurveyAnswers(req("POST", "/api/surveys/preview", { cookie: sara.cookie, body: { prefs: p } }), deps, {}))).surveys;
+    const [course, teacher] = [...(await preview(prefs()))].sort((a: { kind: string }, b: { kind: string }) => a.kind.localeCompare(b.kind));
+    expect(teacher.lines[0]).toMatchObject({ number: 1, answer: "Agree", source: "preset" });
+    expect(course.lines.find((l: { number: number }) => l.number === 5)).toMatchObject({ answer: "61-80%", source: "attendance" }); // 75% in Linear Algebra
+    expect(course.unanswerable).toEqual([]);
+    const withoutAbout = await preview(prefs({ about: null }));
+    expect(withoutAbout.find((s: { kind: string }) => s.kind === "Course evaluation").unanswerable).toHaveLength(5);
+    expect(await body(await api.previewSurveyAnswers(req("POST", "/api/surveys/preview", { cookie: sara.cookie, body: { prefs: { ...prefs(), attendance: "always" } } }), deps, {}))).toMatchObject({ error: { code: "INVALID_INPUT" } });
+  });
+
+  it("'Fill them for me' needs an explicit confirm; saving it brings their next check forward and restarts a stopped fill", async () => {
+    const sara = await signedIn();
+    await seed(sara.userId);
+    const save = (b: unknown, o: Opts = {}) => api.saveSurveys(req("PUT", "/api/surveys", { cookie: sara.cookie, body: b, ...o }), deps, {});
+
+    const unconfirmed = await save({ mode: "auto", prefs: prefs() });
+    expect(unconfirmed.status).toBe(400);
+    expect((await body(unconfirmed)).error.message).toBe("Check the answers and confirm first.");
+
+    expect((await save({ mode: "auto", prefs: prefs({ base: { preset: "mixed_positive" } }), confirm: true })).status).toBe(200);
+    const [row] = await handle.db.select().from(schema.surveyPrefs);
+    expect(row).toMatchObject({ mode: "auto", confirmedAt: clock, stoppedReason: null });
+    expect((row!.prefs as { base: { preset: string } }).base.preset).toBe("mixed_positive");
+    expect((await handle.db.select().from(schema.portalAccounts))[0]!.nextCheckAt).toEqual(clock);
+
+    await handle.db.update(schema.surveyPrefs).set({ stoppedReason: "not_accepted" });
+    advance(MIN);
+    expect((await save({ mode: "auto", prefs: prefs(), confirm: true })).status).toBe(200);
+    expect((await handle.db.select().from(schema.surveyPrefs))[0]).toMatchObject({ stoppedReason: null, confirmedAt: clock });
+
+    // Back to "I'll fill them myself": the answers are kept for next time, filling is off.
+    expect((await save({ mode: "manual" })).status).toBe(200);
+    const [manual] = await handle.db.select().from(schema.surveyPrefs);
+    expect(manual).toMatchObject({ mode: "manual", confirmedAt: null });
+    expect((manual!.prefs as { about: unknown }).about).toEqual(ABOUT);
+  });
+
+  it("refuses bad answers, oversized requests and other sites", async () => {
+    const sara = await signedIn();
+    const save = (b: unknown, o: Opts = {}) => api.saveSurveys(req("PUT", "/api/surveys", { cookie: sara.cookie, body: b, ...o }), deps, {});
+    expect((await save({ mode: "auto", prefs: prefs({ about: { ...ABOUT, gender: "Other" } }), confirm: true })).status).toBe(400);
+    expect((await save({ mode: "auto", prefs: prefs({ base: { preset: "agree", comments: { x: "a".repeat(1001) } } }), confirm: true })).status).toBe(400);
+    expect((await save({ mode: "auto", prefs: prefs({ base: { preset: "agree", comments: { x: "a".repeat(60_000) } } }), confirm: true })).status).toBe(413);
+    expect((await save({ mode: "manual" }, { origin: "https://evil.test" })).status).toBe(403);
+    expect(await handle.db.select().from(schema.surveyPrefs)).toEqual([]);
+  });
+
+  it("survey alerts open the surveys screen", () => {
+    expect(alertAction("survey_needs_you")?.href).toBe("/surveys");
+    expect(alertAction("surveys_filled")?.href).toBe("/surveys");
   });
 });

@@ -20,8 +20,11 @@ export function AccountNotices({ status, what }: { status: AccountStatus; what: 
       {status.surveyLocked && (
         <div className={ui.banner} role="status">
           <p>
-            <strong>Teacher surveys are blocking your LMS.</strong> Fill them on the CMS and your own checks start again by themselves. Class alerts keep coming.
+            <strong>Teacher surveys are blocking your LMS.</strong> Fill them on the CMS, or let Bahria Alerts fill them with answers you choose.
           </p>
+          <Link href="/surveys" className={`${ui.btn} ${ui.primary} ${ui.small}`}>
+            Teacher surveys
+          </Link>
         </div>
       )}
     </>

@@ -1,8 +1,12 @@
 import { schema, type DbHandle } from "@bahria-alerts/db";
 import { createTestDb } from "@bahria-alerts/db/testing";
 import {
-  PortalError, type CmsAttendanceRow, type CmsCredentials, type CmsExamSeating, type CmsResultRow, type CmsTimetableClass, type LmsAssignment, type LmsLectureNote, type PortalErrorCode,
+  buildSurveySubmission, parseSurveyForm, PortalError, surveyKey,
+  type CmsAttendanceRow, type CmsCommunityServices, type CmsCredentials, type CmsExamSeating, type CmsResultRow, type CmsSurveyForm, type CmsSurveyListItem,
+  type CmsTimetableClass, type LmsAssignment, type LmsLectureNote, type PortalErrorCode, type SurveyAnswers,
 } from "@bahria-alerts/portal-client";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { generateVaultKeys, seal } from "@bahria-alerts/vault";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -47,6 +51,9 @@ interface FakeStudent {
   seating: CmsExamSeating;
   /** Their class times, as the CMS timetable shows them. */
   timetable: CmsTimetableClass[];
+  community: CmsCommunityServices;
+  /** Pending teacher surveys: while there are any, sign-in lands on them and the LMS won't open. */
+  surveys: { item: CmsSurveyListItem; form: CmsSurveyForm }[];
   /** Assignment keys this student has submitted. */
   submitted: Set<string>;
 }
@@ -69,9 +76,16 @@ class FakeWorld {
   calls: string[] = [];
   /** The LMS since 17 Nov 2026: dropdown ids are opaque, so the offered-course id isn't on the page. */
   opaque = false;
+  /** The CMS answers a submitted survey without taking it. */
+  refuseSurveys = false;
+  /** Every survey sent: who, which, and the fields the form got. */
+  posted: { who: string; key: string; fields: Record<string, string> }[] = [];
 
   student(enrollment: string, over: Partial<FakeStudent> = {}): FakeStudent {
-    const s: FakeStudent = { password: "pw", courses: [DSA, COAL], attendance: [], results: [], gpa: [], seating: { state: "none" }, timetable: [], submitted: new Set(), ...over };
+    const s: FakeStudent = {
+      password: "pw", courses: [DSA, COAL], attendance: [], results: [], gpa: [], seating: { state: "none" }, timetable: [], submitted: new Set(),
+      community: { activities: [], totalHours: 0 }, surveys: [], ...over,
+    };
     this.students[normaliseEnrollment(enrollment)] = s;
     return s;
   }
@@ -112,8 +126,29 @@ class FakeSession implements Portal {
     const s = this.world.students[who];
     if (!s || s.password !== creds.password) throw new PortalError("LOGIN_FAILED", "The CMS rejected the sign-in");
     this.who = who;
+    return { surveysPending: s.surveys.length > 0 };
   }
-  async openLms() { this.world.hit(this.who, "openLms"); }
+  async openLms() {
+    this.world.hit(this.who, "openLms");
+    if (this.me().surveys.length > 0) throw new PortalError("SURVEY_LOCK", "Teacher surveys must be filled before the LMS opens");
+  }
+  async getCommunityServices() { this.world.hit(this.who, "getCommunityServices"); return this.me().community; }
+  async getSurveys() { this.world.hit(this.who, "getSurveys"); return this.me().surveys.map((s) => s.item); }
+  async openSurvey(item: CmsSurveyListItem) {
+    this.world.hit(this.who, "openSurvey");
+    const s = this.me().surveys.find((x) => surveyKey(x.item) === surveyKey(item));
+    if (!s) throw new PortalError("LAYOUT_CHANGED", "no such survey");
+    return s.form;
+  }
+  async submitSurvey(item: CmsSurveyListItem, form: CmsSurveyForm, answers: SurveyAnswers) {
+    this.world.hit(this.who, "submitSurvey");
+    const fields = buildSurveySubmission(form, answers); // the real check: the form must take these answers
+    this.world.posted.push({ who: this.who, key: surveyKey(item), fields });
+    if (this.world.refuseSurveys) throw new PortalError("SURVEY_NOT_ACCEPTED", "The CMS did not confirm the survey");
+    const me = this.me();
+    me.surveys = me.surveys.filter((s) => surveyKey(s.item) !== surveyKey(item));
+    return { remaining: me.surveys.length };
+  }
   async getLmsContext() {
     this.world.hit(this.who, "getLmsContext");
     return {
@@ -1109,5 +1144,219 @@ describe("the LMS's opaque ids (17 Nov 2026)", () => {
     expect(enrolled).toHaveLength(2);
     expect((await handle.db.select().from(schema.courses)).map((c) => c.title).sort()).toEqual(["COAL Lab", "Data Structures & Algorithm"]);
     expect(mailer.take().filter((m) => m.text.includes("Vectors"))).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Teacher surveys and community service
+// ---------------------------------------------------------------------------------------------
+
+/** The real survey forms (scrubbed live captures, 23 Dec 2026), parsed by the real parser. */
+const surveyFixture = (name: string) =>
+  parseSurveyForm({
+    url: "https://cms.bahria.edu.pk/Sys/Student/QualityAssurance/SurveyStudentCourseWise.aspx?v=x",
+    body: readFileSync(fileURLToPath(new URL(`../../../packages/portal-client/test/fixtures/cms/${name}`, import.meta.url)), "utf8"),
+  });
+const FORM1 = surveyFixture("survey-form-1.html");
+const FORM10 = surveyFixture("survey-form-10.html");
+
+/** One pending survey of the given form for a course, as the QA Surveys list and the form show it. */
+const pendingSurvey = (form: CmsSurveyForm, course: string) => ({
+  item: {
+    semester: "Fall-2026", formName: form.formName, formNumber: form.formNumber, courseLabel: `On-Campus ${course} BS (XX)-1 (A) Morning`, status: "",
+    evaluateUrl: `https://cms.bahria.edu.pk/Sys/Student/QualityAssurance/SurveyStudentCourseWise.aspx?v=${encodeURIComponent(course)}${form.formNumber}`,
+  },
+  form: { ...form, courseTitle: course },
+});
+
+const ABOUT = { study: "Full Time", disabled: "No", gender: "Female", ageGroup: "Less than 22", campus: "Collaborative" } as const;
+
+/** Turns on "Fill them for me" for a student, as the web app saves it. */
+async function fillForMe(userId: string, over: { about?: typeof ABOUT | null; preset?: "agree" | "mixed_positive" | "neutral"; at?: Date } = {}) {
+  const prefs = { base: { preset: over.preset ?? "agree" }, courses: {}, about: over.about === undefined ? ABOUT : over.about, attendance: "auto" as const };
+  const at = over.at ?? clock;
+  await handle.db.insert(schema.surveyPrefs).values({ userId, mode: "auto", prefs, confirmedAt: at, updatedAt: at })
+    .onConflictDoUpdate({ target: schema.surveyPrefs.userId, set: { mode: "auto", prefs, confirmedAt: at, updatedAt: at, stoppedReason: null } });
+}
+
+/** The option label the form got for question `number`. */
+const sent = (form: CmsSurveyForm, fields: Record<string, string>, number: number) => {
+  const q = form.questions.find((x) => x.number === number)!;
+  return q.options.find((o) => o.value === fields[q.name])?.label;
+};
+
+describe("teacher surveys", () => {
+  const ownerId = async () => (await account(OWNER)).userId;
+  const subjects = () => mailer.take().map((m) => m.subject);
+
+  it("while surveys are pending the CMS pages are still read, the LMS is left alone, and the student is told once", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.surveys = [pendingSurvey(FORM10, "Data Structures & Algorithm"), pendingSurvey(FORM1, "Data Structures & Algorithm")];
+    const r = await cycle();
+
+    expect(world.count("getAttendance", OWNER)).toBe(1); // used to stop at sign-in
+    expect(world.count("getResults", OWNER)).toBe(1);
+    expect(world.count("openLms", OWNER)).toBe(0); // no point: the list said the LMS is locked
+    expect(world.posted).toEqual([]); // nobody chose "Fill them for me"
+    expect(r.stats.problems).toContain("SURVEY_LOCK@owner");
+    expect((await account(OWNER)).surveyLockedAt).not.toBeNull();
+
+    // The app can show the pending surveys, and the questions of both forms, before anything is filled.
+    expect((await handle.db.select().from(schema.surveyPending)).map((p) => p.formName).sort()).toEqual([FORM1.formName, FORM10.formName].sort());
+    expect((await handle.db.select().from(schema.surveyForms)).map((f) => f.formNumber).sort()).toEqual([1, 10]);
+    const [mail] = mailer.take();
+    expect(mail!.subject).toContain("Teacher surveys are open");
+    expect(mail!.text).toContain("fill them for you");
+
+    advance(HOUR / 2);
+    await cycle();
+    expect(mailer.sent).toEqual([]); // told once
+    expect(world.count("openSurvey")).toBe(2); // each form is learned once
+  });
+
+  it("'Fill them for me' fills every pending survey with the student's answers, then the LMS opens in the same visit", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.attendance = [{ courseCode: "CSC 221", courseTitle: "Data Structures & Algorithm", offeredCourseTitle: "Data Structures & Algorithm", creditHours: 3, classSection: "A", presentHours: 20, absentHours: 7, totalHours: 27, percentage: 74 }];
+    me.surveys = [pendingSurvey(FORM10, "Data Structures & Algorithm"), pendingSurvey(FORM1, "Data Structures & Algorithm")];
+    await fillForMe(await ownerId());
+
+    const r = await cycle();
+    expect(world.posted).toHaveLength(2);
+    const teacher = world.posted.find((p) => p.key.includes("Form-10"))!.fields;
+    const course = world.posted.find((p) => p.key.includes("Form-1)"))!.fields;
+    expect(sent(FORM10, teacher, 1)).toBe("Agree");
+    expect(sent(FORM1, course, 5)).toBe("61-80%"); // from their own attendance in that course (74%), read in the same visit
+    expect(sent(FORM1, course, 42)).toBe("Female"); // the "about you" block, from their answers
+
+    expect(world.count("openLms", OWNER)).toBe(1);
+    expect(world.count("getAssignments", OWNER)).toBeGreaterThan(0); // carried its classes as usual
+    expect(r.stats.problems).not.toContain("SURVEY_LOCK@owner");
+    expect((await account(OWNER)).surveyLockedAt).toBeNull();
+    expect(await handle.db.select().from(schema.surveyPending)).toEqual([]);
+    expect((await handle.db.select().from(schema.surveySubmissions)).map((s) => [s.outcome, s.preset])).toEqual([["accepted", "agree"], ["accepted", "agree"]]);
+    // One alert: done. No "surveys are open" first.
+    expect(subjects()).toEqual(["✅ Teacher surveys done: 2 surveys filled with your answers"]);
+  });
+
+  it("never guesses: a survey it can't answer is left for the student, who is told once; it's tried again after they change their answers", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.surveys = [pendingSurvey(FORM10, "Linear Algebra"), pendingSurvey(FORM1, "Linear Algebra")];
+    await fillForMe(await ownerId(), { about: null });
+
+    await cycle();
+    expect(world.posted.map((p) => p.key)).toEqual([surveyKey(pendingSurvey(FORM10, "Linear Algebra").item)]); // the teacher form needs no "about you"
+    const mails = subjects();
+    expect(mails).toHaveLength(1); // one digest: "needs you" + "1 filled, 1 to go", no "surveys are open"
+    expect(mails[0]).toContain("(+1 more)");
+    expect((await account(OWNER)).surveyLockedAt).not.toBeNull();
+    expect((await account(OWNER)).nextCheckAt.getTime()).toBe(clock.getTime()); // still filling: back at the next check
+
+    advance(HOUR / 2);
+    await cycle();
+    expect(world.posted).toHaveLength(1); // not tried again with the same answers
+    expect(mailer.sent).toEqual([]);
+
+    advance(HOUR / 2);
+    await fillForMe(await ownerId(), { about: ABOUT }); // they answered "about you" in the app
+    await cycle();
+    expect(world.posted).toHaveLength(2);
+    expect((await account(OWNER)).surveyLockedAt).toBeNull();
+  });
+
+  it("a survey the CMS doesn't take stops filling for that student, tells them and the admin, and is never resent", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.surveys = [pendingSurvey(FORM10, "Linear Algebra"), pendingSurvey(FORM10, "Data Structures & Algorithm")];
+    await fillForMe(await ownerId());
+    world.refuseSurveys = true;
+
+    await cycle();
+    expect(world.posted).toHaveLength(1); // stopped at the first
+    const [prefs] = await handle.db.select().from(schema.surveyPrefs);
+    expect(prefs!.stoppedReason).toBe("not_accepted");
+    const mails = subjects();
+    expect(mails.some((s) => s.includes("a survey wasn't accepted"))).toBe(true); // the admin
+    expect(mails.some((s) => s.includes("A teacher survey needs you"))).toBe(true); // the student
+
+    advance(HOUR / 2);
+    await cycle();
+    expect(world.posted).toHaveLength(1);
+  });
+
+  it("SURVEY_AUTOFILL=off: nothing is sent for anyone, whatever they chose", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.surveys = [pendingSurvey(FORM10, "Linear Algebra")];
+    await fillForMe(await ownerId());
+    deps.surveyAutofill = false;
+    await cycle();
+    expect(world.posted).toEqual([]);
+    expect(world.count("submitSurvey")).toBe(0);
+    expect(subjects()[0]).toContain("Teacher surveys are open");
+  });
+
+  it("fills at most 10 surveys per visit and carries on at the next check", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.surveys = Array.from({ length: 12 }, (_, i) => pendingSurvey(FORM10, `Course ${i + 1}`));
+    await fillForMe(await ownerId());
+    await cycle();
+    expect(world.posted).toHaveLength(10);
+    expect(subjects()[0]).toContain("10 surveys filled, 2 to go");
+    advance(HOUR / 2);
+    await cycle();
+    expect(world.posted).toHaveLength(12);
+    expect((await account(OWNER)).surveyLockedAt).toBeNull();
+  });
+
+  it("a classmate's pending surveys are read on their own visits; the mark watch still signs them in", async () => {
+    const saraId = await addStudent(SARA, "sara@example.com");
+    world.student(SARA, { surveys: [pendingSurvey(FORM10, "Linear Algebra")] });
+    await cycle();
+    expect(world.count("getSurveys", SARA)).toBe(1);
+    expect((await handle.db.select().from(schema.surveyPending).where(eq(schema.surveyPending.userId, saraId)))).toHaveLength(1);
+    expect(world.count("getAttendance", SARA)).toBe(1);
+  });
+});
+
+describe("community service", () => {
+  const act = (organization: string, hours: number, completedOn: string) => ({ semester: "Fall-2026", organization, jobTitle: null, completedOn, hours });
+
+  it("the first read is silent; newly credited hours are alerted with the total; read at most every 3 hours", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.community = { activities: [act("Tree plantation drive", 3, "2026-10-14")], totalHours: 3 };
+    await cycle();
+    expect(mailer.sent).toEqual([]);
+    expect(await handle.db.select().from(schema.communityServices)).toHaveLength(1);
+
+    me.community = { activities: [...me.community.activities, act("Food packing drive", 4, "2026-12-03")], totalHours: 7 };
+    advance(2 * HOUR);
+    await cycle();
+    expect(world.count("getCommunityServices")).toBe(1); // a personal visit, but only 2 h since the last read
+    advance(2 * HOUR);
+    await cycle();
+    expect(world.count("getCommunityServices")).toBe(2);
+    const [mail] = mailer.take();
+    expect(mail!.subject).toBe("🤝 Community service credited: 4 h for Food packing drive");
+    expect(mail!.text).toContain("Total: 7 h.");
+  });
+
+  it("a page that suddenly shows nothing doesn't wipe what's stored, so nothing is announced twice", async () => {
+    const me = world.students[normaliseEnrollment(OWNER)]!;
+    me.community = { activities: [act("Tree plantation drive", 3, "2026-10-14")], totalHours: 3 };
+    await cycle();
+    me.community = { activities: [], totalHours: 0 };
+    advance(3 * HOUR);
+    await cycle();
+    expect(await handle.db.select().from(schema.communityServices)).toHaveLength(1);
+    me.community = { activities: [act("Tree plantation drive", 3, "2026-10-14")], totalHours: 3 };
+    advance(3 * HOUR);
+    await cycle();
+    expect(mailer.sent).toEqual([]);
+  });
+
+  it("a changed page emails the admin and never fails the visit", async () => {
+    world.failures.getCommunityServices = ["LAYOUT_CHANGED"];
+    const r = await cycle();
+    expect(r.stats.problems).toContain("LAYOUT_CHANGED@community:owner");
+    expect(world.count("getAssignments")).toBeGreaterThan(0);
+    expect(mailer.take().map((m) => m.subject)).toEqual(["⚠️ Bahria Alerts: a portal page changed"]);
   });
 });

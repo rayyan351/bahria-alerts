@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { SurveyPrefs } from "@bahria-alerts/core";
+import type { SurveyQuestion } from "@bahria-alerts/portal-client";
+import { boolean, check, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
@@ -42,6 +44,8 @@ export const portalAccounts = pgTable(
     lastCheckedAt: ts("last_checked_at"),
     /** Last time their attendance page was read: by a full personal check, or a quick "mark watch" look after class. */
     attendanceCheckedAt: ts("attendance_checked_at"),
+    /** Last time their community services page was read. Null = never: the first read is a silent baseline. */
+    communityCheckedAt: ts("community_checked_at"),
     lastSignInAt: ts("last_sign_in_at"),
     /** Error code of the last check that went wrong, cleared by the next good one. */
     lastErrorCode: text("last_error_code"),
@@ -279,6 +283,96 @@ export const examSeating = pgTable(
     checkedAt: ts("checked_at").notNull(),
   },
   (t) => [check("exam_seating_state", sql`${t.state} IN ('none', 'published')`)],
+);
+
+/**
+ * A student's credited community service activities (CMS → Exams → Community Services), as last read.
+ * Personal: shown only to them. The CMS has no ids, so an activity is its semester, organisation and date.
+ */
+export const communityServices = pgTable(
+  "community_services",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    activityKey: text("activity_key").notNull(),
+    semester: text("semester").notNull(),
+    organization: text("organization").notNull(),
+    jobTitle: text("job_title"),
+    completedOn: date("completed_on", { mode: "string" }),
+    hours: real("hours").notNull(),
+    firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.activityKey] }), check("community_services_hours", sql`${t.hours} >= 0`)],
+);
+
+/**
+ * How a student deals with the CMS teacher surveys: "manual" (they fill them on the CMS) or "auto"
+ * (the checker fills them with the answers in `prefs`, which they saw and confirmed). Personal.
+ */
+export const surveyPrefs = pgTable(
+  "survey_prefs",
+  {
+    userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    /** manual | auto */
+    mode: text("mode").notNull().default("manual"),
+    prefs: jsonb("prefs").$type<SurveyPrefs>().notNull(),
+    /** When they last turned on "Fill them for me" after seeing the answers. */
+    confirmedAt: ts("confirmed_at"),
+    /** Why filling stopped for them (e.g. the CMS didn't take a survey); cleared when they save again. */
+    stoppedReason: text("stopped_reason"),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [check("survey_prefs_mode", sql`${t.mode} IN ('manual', 'auto')`)],
+);
+
+/**
+ * The survey forms seen on the CMS: their questions and choices, no answers and no tokens. The same
+ * for every student, so anyone can pick answers before their own surveys are filled.
+ */
+export const surveyForms = pgTable("survey_forms", {
+  formName: text("form_name").primaryKey(),
+  formNumber: integer("form_number"),
+  questions: jsonb("questions").$type<SurveyQuestion[]>().notNull(),
+  seenAt: ts("seen_at").notNull(),
+});
+
+/** Each student's pending teacher surveys, as their QA Surveys list last showed them. Replaced on each read. */
+export const surveyPending = pgTable(
+  "survey_pending",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** semester|form|course label: stable across page loads (the Evaluate tokens are not). */
+    surveyKey: text("survey_key").notNull(),
+    semester: text("semester").notNull(),
+    formName: text("form_name").notNull(),
+    courseLabel: text("course_label").notNull(),
+    seenAt: ts("seen_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.surveyKey] })],
+);
+
+/**
+ * Every survey the checker sent (or chose not to send) for a student, and how it went. Answers are
+ * not kept here: only which preset applied. Lets the app show what was done, and stops blind resends.
+ */
+export const surveySubmissions = pgTable(
+  "survey_submissions",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    surveyKey: text("survey_key").notNull(),
+    formName: text("form_name").notNull(),
+    courseLabel: text("course_label").notNull(),
+    preset: text("preset").notNull(),
+    /** accepted | not_accepted | unanswerable | error */
+    outcome: text("outcome").notNull(),
+    /** Safe detail: an error code, or which questions couldn't be answered. */
+    detail: text("detail"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("survey_submissions_user_idx").on(t.userId, t.createdAt),
+    check("survey_submissions_outcome", sql`${t.outcome} IN ('accepted', 'not_accepted', 'unanswerable', 'error')`),
+  ],
 );
 
 /**

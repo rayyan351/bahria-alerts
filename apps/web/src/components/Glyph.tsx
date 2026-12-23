@@ -19,6 +19,7 @@ const PATHS: Record<AlertGlyph, string[]> = {
   seat: ["M8 3.5v10", "M8 13.5h9", "M8 13.5V21", "M17 13.5V21", "M8 17.5h9"],
   survey: ["M8 4h8v3H8Z", "M16 5.5h2a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1h2", "M8.5 12.5l2 2 4-4"],
   account: ["M14.5 9.5a4.5 4.5 0 1 1-1.3-3.2", "M13.2 6.3 20 13v3h-3v2h-2.5"],
+  community: ["M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z", "M9 12h6", "M12 9v6"],
 };
 
 export function Glyph({ name, size = 24, className }: { name: AlertGlyph; size?: number; className?: string | undefined }) {

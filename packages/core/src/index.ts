@@ -10,6 +10,13 @@ export {
   currentCgpa, diffGpa, diffSeating, formatGpa,
   type SeatingSnapshot, type SeatingState, type SemesterSummary,
 } from "./exams.js";
+export { activityKey, diffCommunity, type CommunityActivity } from "./community.js";
+export {
+  ABOUT_QUESTIONS, ATTENDANCE_BANDS, LIKERT, PRESET_INFO, SURVEY_PRESETS,
+  asksAboutMe, attendanceBand, courseKey, presetAnswer, questionKey, questionRole, resolveSurvey, surveyCourseName,
+  type AboutKey, type CourseAnswerSet, type QuestionRole, type AboutMe, type AnswerSource, type AttendanceBand, type LikertLabel, type ResolvedLine, type ResolvedSurvey,
+  type SurveyAnswerSet, type SurveyContext, type SurveyFormShape, type SurveyPreset, type SurveyPrefs, type Unanswerable,
+} from "./surveys.js";
 export { formatDeadline, formatTimeLeft } from "./format.js";
 export { describeEvent, type AlertGlyph, type AlertLine, type AlertTone, type DescribableEvent, type DescribeOptions } from "./describe.js";
 export {
