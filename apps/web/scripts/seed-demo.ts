@@ -152,6 +152,23 @@ try {
     { userId, activityKey: "demo-2", semester: "Spring-2026", organization: "Tree plantation drive", jobTitle: null, completedOn: "2026-04-14", hours: 3 },
   ]);
 
+  // Finals under way: one paper done, the next in two days, one still without a room, and a lab with no paper.
+  const examDay = (days: number) => new Date(now.getTime() + 5 * HOUR + days * DAY).toISOString().slice(0, 10).split("-").reverse().join("/");
+  const paper = (title: string, date: string, room: string, row: string, column: string) => [title, "BS (XX)-3 (A) Morning", date, date ? "Session - III" : "", date ? "02:30 PM" : "", room, row, column];
+  await db.insert(schema.examSeating).values({
+    userId, state: "published", fingerprint: "demo", publishedAt: ago(3 * HOUR), checkedAt: ago(12 * MIN),
+    tables: [{
+      caption: "Final-Term, Fall-2026", headers: ["Title", "Class", "Date", "Session", "Start Time", "Room", "Row", "Column"],
+      rows: [
+        paper("Data Structures & Algorithm Lab", "", "N/A", "N/A", "N/A"),
+        paper("Communication Skills", examDay(-1), "E-205", "4", "3"),
+        paper("Computer Organization & Assembly Language", examDay(2), "Q - 317", "6", "1"),
+        paper("Linear Algebra", examDay(4), "E-210", "3", "4"),
+        paper("Data Structures & Algorithm", examDay(7), "N/A", "N/A", "N/A"),
+      ],
+    }],
+  });
+
   const token = randomBytes(32).toString("base64url");
   await db.insert(schema.sessions).values({ tokenHash: createHash("sha256").update(token).digest("hex"), userId, expiresAt: new Date(now.getTime() + 7 * 24 * HOUR), userAgent: "seed-demo" });
 

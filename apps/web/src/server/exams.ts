@@ -1,4 +1,4 @@
-import { currentCgpa } from "@bahria-alerts/core";
+import { currentCgpa, papersFromTables, type ExamPaper } from "@bahria-alerts/core";
 import { schema } from "@bahria-alerts/db";
 import { eq } from "drizzle-orm";
 import type { WebDeps } from "./deps.js";
@@ -45,6 +45,10 @@ export interface Exams {
   /** Null until the checker has looked at the seating plan page once. */
   seating: {
     state: "none" | "published";
+    /** "Final-Term, Fall-2026" */
+    exam: string | null;
+    /** The plan by paper, in date order. Null when the page wasn't in the layout we know: `tables` then has it as it is. */
+    papers: ExamPaper[] | null;
     tables: SeatingPlanTable[];
     publishedAt: string | null;
     checkedAt: string;
@@ -73,6 +77,8 @@ export async function getExams(deps: WebDeps, userId: string): Promise<Exams> {
   }
 
   const cgpa = currentCgpa(semesterRows);
+  const planTables = seatingRow?.state === "published" ? seatingRow.tables : [];
+  const papers = papersFromTables(planTables);
   return {
     cgpa: cgpa ? { value: cgpa.cgpa, after: cgpa.after } : null,
     semesters: [...semesterRows]
@@ -81,7 +87,9 @@ export async function getExams(deps: WebDeps, userId: string): Promise<Exams> {
     seating: seatingRow
       ? {
           state: seatingRow.state === "published" ? "published" : "none",
-          tables: seatingRow.state === "published" ? seatingRow.tables : [],
+          exam: papers ? (planTables[0]?.caption ?? null) : null,
+          papers,
+          tables: papers ? [] : planTables,
           publishedAt: seatingRow.publishedAt?.toISOString() ?? null,
           checkedAt: seatingRow.checkedAt.toISOString(),
         }

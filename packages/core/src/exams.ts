@@ -1,7 +1,7 @@
 import type { PersonalEvent } from "./personal.js";
 
 /*
- * Rules for a student's results summary (GPA, CGPA) and exam seating plan. Pure: no I/O, no clock.
+ * Rules for a student's results summary (GPA, CGPA). Pure: no I/O, no clock.
  * Both are personal: their events go only to the student they belong to.
  */
 
@@ -45,23 +45,4 @@ export function diffGpa(prev: SemesterSummary[], next: SemesterSummary[], opts: 
     });
   }
   return events;
-}
-
-export type SeatingState = "none" | "published";
-
-/** What is known about a student's seating plan: whether one is published, and a hash of its content. */
-export interface SeatingSnapshot {
-  state: SeatingState;
-  fingerprint: string | null;
-}
-
-/**
- * An alert when a seating plan appears, and again when its content changes (a room or seat moved).
- * A plan being taken down sends nothing. `prev` null = never read before: a silent baseline, the
- * plan is still shown in the app.
- */
-export function diffSeating(prev: SeatingSnapshot | null, next: SeatingSnapshot & { exams: number }): PersonalEvent[] {
-  if (!prev || next.state !== "published") return [];
-  if (prev.state === "published" && prev.fingerprint === next.fingerprint) return [];
-  return [{ kind: "seating_plan", payload: { updated: prev.state === "published", exams: next.exams } }];
 }

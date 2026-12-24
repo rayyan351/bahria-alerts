@@ -114,8 +114,8 @@ export function renderPush(events: RenderableEvent[], opts: RenderOptions): Push
   const urgent = events.some((e) => e.kind === "reminder_3h");
   const reminder = urgent || events.some((e) => e.kind === "reminder_24h");
   const url = top.id ? `${ALERTS_PATH}?a=${encodeURIComponent(top.id)}` : ALERTS_PATH;
-  // An attendance mark is wanted the moment it lands, so it may wake a sleeping phone too.
-  const wakeNow = urgent || events.some((e) => e.kind === "attendance_marked");
+  // An attendance mark or a seating plan is wanted the moment it lands, so it may wake a sleeping phone too.
+  const wakeNow = urgent || events.some((e) => e.kind === "attendance_marked" || e.kind === "seating_plan");
   return { title: clip(title, 100), body: clip(body, 500), url, ttlSeconds: reminder ? 3 * 3600 : 24 * 3600, urgency: wakeNow ? "high" : "normal" };
 }
 

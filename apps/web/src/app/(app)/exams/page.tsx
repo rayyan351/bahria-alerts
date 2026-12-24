@@ -1,4 +1,4 @@
-import { formatGpa } from "@bahria-alerts/core";
+import { formatGpa, isScheduled, paperIsOver, type ExamPaper } from "@bahria-alerts/core";
 import { CMS_LOGIN_URL } from "@bahria-alerts/portal-client";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -11,6 +11,7 @@ import { getDeps } from "../../../server/deps";
 import { getExams, type Exams, type ResultSemester, type SeatingPlanTable } from "../../../server/exams";
 import { pageSession } from "../../../server/page-session";
 import styles from "./exams.module.css";
+import { Papers } from "./Papers";
 import { SavePlanButton } from "./SavePlanButton";
 import { Semesters, type SemesterView } from "./Semesters";
 
@@ -188,34 +189,43 @@ function Cgpa({ exams, compact }: { exams: Exams; compact: boolean }) {
 /* ---------- The seating plan, once it is out ---------- */
 
 function SeatingPlan({ seating, now }: { seating: NonNullable<Exams["seating"]>; now: Date }) {
+  const { papers, tables } = seating;
   return (
     <section id="seating" className={`${styles.plan} ${styles.block} print-area rise`} style={{ ["--i" as string]: 1 }} aria-labelledby="seating-title">
       <div className={styles.planHead}>
         <div>
-          <p className={styles.planKicker}>Exam seating plan</p>
+          <p className={styles.planKicker}>{seating.exam ?? "Exam seating plan"}</p>
           <h2 id="seating-title" className={styles.planTitle}>
-            Your rooms and seats
+            {papers ? planTitle(papers, now) : "Your rooms and seats"}
           </h2>
         </div>
         <div className={`${styles.actions} no-print`}>
-          {seating.tables.length > 0 ? <SavePlanButton /> : null}
+          {papers || tables.length > 0 ? <SavePlanButton /> : null}
           <a className={`${ui.btn} ${ui.small}`} href={CMS_LOGIN_URL} target="_blank" rel="noopener noreferrer">
             Open the CMS
           </a>
         </div>
       </div>
-      {seating.tables.length > 0 ? (
-        seating.tables.map((t, i) => <PlanTable key={`${t.caption ?? ""}-${i}`} t={t} />)
+      {papers ? (
+        <Papers papers={papers} now={now} />
+      ) : tables.length > 0 ? (
+        tables.map((t, i) => <PlanTable key={`${t.caption ?? ""}-${i}`} t={t} />)
       ) : (
         <p className={styles.muted}>We couldn&apos;t lay your plan out here. Open it on the CMS: Exams, then Exam Seating Plan.</p>
       )}
-      <p className={styles.planNote}>
-        As your CMS showed it{seating.publishedAt ? ` since ${ago(new Date(seating.publishedAt), now)}` : ""}. Always confirm on the notice board on the day.
-      </p>
+      <p className={styles.planNote}>Read from your CMS {ago(new Date(seating.checkedAt), now)}. Rooms can still change: you&apos;ll get an alert, but check the notice board on the day.</p>
     </section>
   );
 }
 
+function planTitle(papers: ExamPaper[], now: Date): string {
+  const mine = papers.filter(isScheduled);
+  const left = mine.filter((p) => !paperIsOver(p, now)).length;
+  if (left === 0) return "All papers done";
+  return left < mine.length ? `${left} of ${mine.length} papers left` : `${left} ${left === 1 ? "paper" : "papers"}`;
+}
+
+/** A plan in a layout we don't know yet, exactly as the CMS has it. */
 function PlanTable({ t }: { t: SeatingPlanTable }) {
   return (
     <div className={styles.planTable}>

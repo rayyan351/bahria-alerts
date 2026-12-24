@@ -11,7 +11,7 @@
 
 .head {
   gap: 8px;
-  margin-bottom: 0;
+  margin-bottom: 16px;
 }
 
 .status {
@@ -309,6 +309,100 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Papers: date on the left, then what, when and where. The next one is lifted onto white. */
+.papers {
+  display: grid;
+  gap: 4px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.paper {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 12px 8px;
+  border-radius: var(--radius-s);
+  break-inside: avoid;
+}
+
+.paperNext {
+  padding-block: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.paperOver,
+.paperOver .paperDay {
+  color: var(--text-2);
+}
+
+.paperDate {
+  display: grid;
+  justify-items: center;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.paperDay {
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.paperMain {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.paperTag {
+  color: var(--brand-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.paperTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.paperWhen {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.paperPlace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.paperRoom {
+  font-weight: 600;
+}
+
+.unscheduled {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .planTable {

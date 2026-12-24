@@ -1,5 +1,5 @@
 import { schema } from "@bahria-alerts/db";
-import { and, asc, count, eq, gt, lt } from "drizzle-orm";
+import { and, asc, count, eq, gt, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { WebDeps } from "./deps.js";
 import { HttpError } from "./http.js";
@@ -28,17 +28,22 @@ export async function takeSignInAttempt(deps: WebDeps, enrollment: string, ip: s
     { key: keyOf("ip", ip), ...LIMITS.ip, message: "Too many sign-in tries from this network. Please wait a bit." },
   ];
 
-  for (const c of checks) {
-    const since = new Date(now.getTime() - c.windowMs);
-    const [row] = await deps.db.select({ n: count() }).from(signInAttempts).where(and(eq(signInAttempts.key, c.key), gt(signInAttempts.at, since)));
-    if ((row?.n ?? 0) >= c.max) {
-      const [oldest] = await deps.db.select({ at: signInAttempts.at }).from(signInAttempts).where(and(eq(signInAttempts.key, c.key), gt(signInAttempts.at, since))).orderBy(asc(signInAttempts.at)).limit(1);
-      const retryAfter = Math.max(1, Math.ceil(((oldest?.at.getTime() ?? now.getTime()) + c.windowMs - now.getTime()) / 1000));
-      throw new HttpError(429, "TOO_MANY_TRIES", c.message, { "retry-after": String(retryAfter) });
+  // Counting and recording are one step: tries for the same enrollment or network wait for each other
+  // here, so two sent at the same moment can't both take the last one. Keys are locked in a fixed
+  // order (no deadlocks), and the locks end with the transaction, before the slow CMS sign-in.
+  await deps.db.transaction(async (tx) => {
+    for (const key of checks.map((c) => c.key).sort()) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+    for (const c of checks) {
+      const recent = and(eq(signInAttempts.key, c.key), gt(signInAttempts.at, new Date(now.getTime() - c.windowMs)));
+      const [row] = await tx.select({ n: count() }).from(signInAttempts).where(recent);
+      if ((row?.n ?? 0) >= c.max) {
+        const [oldest] = await tx.select({ at: signInAttempts.at }).from(signInAttempts).where(recent).orderBy(asc(signInAttempts.at)).limit(1);
+        const retryAfter = Math.max(1, Math.ceil(((oldest?.at.getTime() ?? now.getTime()) + c.windowMs - now.getTime()) / 1000));
+        throw new HttpError(429, "TOO_MANY_TRIES", c.message, { "retry-after": String(retryAfter) });
+      }
     }
-  }
-
-  await deps.db.insert(signInAttempts).values(checks.map((c) => ({ key: c.key, at: now })));
+    await tx.insert(signInAttempts).values(checks.map((c) => ({ key: c.key, at: now })));
+  });
   // Housekeeping: nothing older than a day is ever needed.
   await deps.db.delete(signInAttempts).where(lt(signInAttempts.at, new Date(now.getTime() - 24 * 60 * MINUTE)));
 }

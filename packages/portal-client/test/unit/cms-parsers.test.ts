@@ -137,31 +137,39 @@ describe("exam seating plan", () => {
     expect(parseExamSeating({ url: at("/Sys/Student/Dashboard.aspx"), body: readFixture("cms/seating-none.html") })).toEqual({ state: "none" });
   });
 
-  it("a published plan: every table but the profile, as text, within limits", () => {
-    const plan = parseExamSeating({ url: at("/Sys/Student/ExamSeatingPlan/ExamSeats"), body: readFixture("cms/seating.reconstructed.html") });
-    expect(plan).toMatchObject({
-      state: "published",
-      tables: [{
-        caption: "Final Examination Fall-2026",
-        headers: ["#", "Course", "Date", "Time", "Room", "Seat No."],
-        rows: [
-          ["1", "Linear Algebra", "12-Jan-2027", "09:00 AM - 12:00 PM", "Hall-A", "A-17"],
-          ["2", "Data Structures & Algorithm", "14-Jan-2027", "01:30 PM - 04:30 PM", "Lab-3", "C-04"],
-        ],
-      }],
+  const page = readFixture("cms/seating.html");
+  const read = (body: string) => {
+    const plan = parseExamSeating({ url: at("/Sys/Student/ExamSeatingPlan/ExamSeats"), body });
+    if (plan.state !== "published") throw new Error("expected a plan");
+    return plan;
+  };
+
+  it("a published plan (live, 24 Dec 2026): one row per course, named after the chosen exam", () => {
+    const plan = read(page);
+    expect(plan.tables).toHaveLength(1);
+    expect(plan.tables[0]).toMatchObject({
+      caption: "Final-Term, Fall-2026",
+      headers: ["Title", "Class", "Date", "Session", "Start Time", "Room", "Row", "Column"],
     });
-    expect(JSON.stringify(plan)).not.toMatch(/STUDENT NAME|FATHER NAME|menu table|never read/);
-    expect(plan.state === "published" && plan.fingerprint).toMatch(/^[0-9a-f]{32}$/);
+    expect(plan.tables[0]!.rows).toHaveLength(9);
+    expect(plan.tables[0]!.rows[0]).toEqual(["Computer Organization & Assembly Language Lab", "BS (XX)-3 (A) Morning", "", "", "", "N/A", "N/A", "N/A"]);
+    expect(plan.tables[0]!.rows[3]).toEqual(["Communication Skills", "BS (XX)-3 (A) Morning", "26/12/2026", "Session - III", "02:30 PM", "H-101", "4", "3"]);
   });
 
-  it("the fingerprint changes with the plan and only with it", () => {
-    const body = readFixture("cms/seating.reconstructed.html");
-    const fp = (b: string) => {
-      const p = parseExamSeating({ url: at("/Sys/Student/ExamSeatingPlan/ExamSeats"), body: b });
-      return p.state === "published" ? p.fingerprint : null;
-    };
-    expect(fp(body)).toBe(fp(body.replace("STUDENT NAME", "SOMEONE ELSE")));
-    expect(fp(body)).not.toBe(fp(body.replace("A-17", "B-02")));
+  it("never keeps the profile, the menu, or the fee and survey status", () => {
+    expect(JSON.stringify(read(page))).not.toMatch(/STUDENT NAME|00-000000|menu table|Defaulter|Completed|Survey/);
+  });
+
+  it("the fingerprint follows rooms and seats, not the student's status or surveys", () => {
+    const fp = (b: string) => read(b).fingerprint;
+    expect(fp(page)).toMatch(/^[0-9a-f]{32}$/);
+    expect(fp(page.replaceAll("<td>Completed</td>", "<td>Pending</td>").replaceAll("<td>No</td>", "<td>Yes</td>"))).toBe(fp(page));
+    expect(fp(page.replace("H-102", "H-109"))).not.toBe(fp(page));
+  });
+
+  it("a page in another layout is still read, table by table", () => {
+    const plan = read("<table><caption>Finals</caption><tr><th>Course</th><th>Seat No.</th></tr><tr><td>Linear Algebra</td><td>A-17</td></tr></table>");
+    expect(plan.tables).toEqual([{ caption: "Finals", headers: ["Course", "Seat No."], rows: [["Linear Algebra", "A-17"]] }]);
   });
 
   it("caps what it stores, however big the page", () => {

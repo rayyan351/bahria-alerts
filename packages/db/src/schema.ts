@@ -266,8 +266,8 @@ export const resultSemesters = pgTable(
 );
 
 /**
- * A student's exam seating plan from the CMS, read generically (each table's caption, headers and
- * cells as plain text) until a real published plan has been seen. Personal: shown only to them.
+ * A student's exam seating plan from the CMS: the page's table as plain text, without its fee and
+ * survey columns. Core reads it as papers (papersFromTables). Personal: shown only to them.
  */
 export const examSeating = pgTable(
   "exam_seating",

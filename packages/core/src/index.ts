@@ -7,9 +7,13 @@ export {
   type AttendanceChange, type AttendanceSnapshot, type PersonalEvent, type ResultSnapshot,
 } from "./personal.js";
 export {
-  currentCgpa, diffGpa, diffSeating, formatGpa,
-  type SeatingSnapshot, type SeatingState, type SemesterSummary,
+  currentCgpa, diffGpa, formatGpa,
+  type SemesterSummary,
 } from "./exams.js";
+export {
+  diffSeating, isScheduled, paperDay, paperIsOver, papersFromTables, paperSeat, paperStartsAt, paperTime,
+  type ExamPaper, type SeatingSnapshot, type SeatingState, type SeatingTableLike,
+} from "./seating.js";
 export { activityKey, diffCommunity, type CommunityActivity } from "./community.js";
 export {
   ABOUT_QUESTIONS, ATTENDANCE_BANDS, LIKERT, PRESET_INFO, SURVEY_PRESETS,

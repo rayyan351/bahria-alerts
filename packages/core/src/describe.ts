@@ -162,10 +162,22 @@ export function describeEvent(event: DescribableEvent, opts: DescribeOptions): A
 
     case "seating_plan": {
       const exams = n(p.exams);
+      const papers = `${exams} ${exams === 1 ? "paper" : "papers"}`;
+      const updated = p.updated === true;
+      const changes = Array.isArray(p.changes) ? (p.changes as { title?: unknown; line?: unknown }[]) : [];
+      const base = { icon: "🪑", glyph: "seat", tone: "urgent", label: updated ? "Exam seating plan changed" : "Exam seating plan is out", course: null } as const;
+      if (changes.length === 1) return { ...base, headline: s(changes[0]!.title), detail: `Now: ${s(changes[0]!.line)}.` };
+      if (changes.length > 1) {
+        const titles = changes.slice(0, 3).map((c) => s(c.title));
+        const more = changes.length - titles.length;
+        return { ...base, headline: `${changes.length} papers changed: ${titles.join(", ")}${more > 0 ? ` and ${more} more` : ""}`, detail: "Check their dates, rooms and seats again." };
+      }
+      // Rooms can come days after the dates. Alerts from before 24 Dec 2026 have no `rooms`.
+      const rooms = typeof p.rooms === "number" ? p.rooms : exams;
       return {
-        icon: "🪑", glyph: "seat", tone: "urgent", label: p.updated === true ? "Exam seating plan changed" : "Exam seating plan is out", course: null,
-        headline: exams > 0 ? `Your rooms and seats for ${exams} ${exams === 1 ? "paper" : "papers"}` : "Your exam rooms and seats",
-        detail: p.updated === true ? "Something in your plan moved. Check it again before your next paper." : "Open it in Bahria Alerts to see or save it.",
+        ...base,
+        headline: exams === 0 ? "Your exam rooms and seats" : rooms < exams ? `${papers}, ${rooms === 0 ? "no rooms yet" : `rooms for ${rooms} so far`}` : `Your rooms and seats for ${papers}`,
+        detail: updated ? "Something in your plan moved. Check it again before your next paper." : s(p.first) ? `First: ${s(p.first)}.` : "Open it in Bahria Alerts to see or save it.",
       };
     }
 

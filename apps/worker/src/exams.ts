@@ -1,6 +1,6 @@
-import { activityKey, diffCommunity, diffGpa, diffResults, diffSeating, keyResults, type SemesterSummary } from "@bahria-alerts/core";
+import { activityKey, diffCommunity, diffGpa, diffResults, diffSeating, isScheduled, keyResults, papersFromTables, type SeatingSnapshot, type SemesterSummary } from "@bahria-alerts/core";
 import { schema } from "@bahria-alerts/db";
-import { eq } from "drizzle-orm";
+import { and, eq, lt, max, ne } from "drizzle-orm";
 import type { CycleDeps, Portal } from "./cycle.js";
 import { pgSafe, recordEvent } from "./store.js";
 
@@ -11,10 +11,13 @@ import { pgSafe, recordEvent } from "./store.js";
  */
 
 const { communityServices, examSeating, portalAccounts, resultSemesters, resultSnapshots } = schema;
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
-/** The seating plan page is read at most this often per student: one extra CMS page, and plans come out days before exams. */
-export const SEATING_EVERY_MS = 3 * HOUR;
+/** A student's published plan is re-read at most this often, on whatever visit they get: rooms and seats still move. */
+export const SEATING_EVERY_MS = HOUR;
+/** While a student has no plan, the page is looked at on every visit (checks are 30 minutes apart). */
+export const SEATING_LOOK_MS = 25 * MINUTE;
 /** Community service hours are credited a few times a semester: the page is read at most this often per student. */
 export const COMMUNITY_EVERY_MS = 3 * HOUR;
 
@@ -65,35 +68,54 @@ export async function syncResults(deps: CycleDeps, portal: Portal, userId: strin
   });
 }
 
-/** Whether this student's seating plan page is due a read. */
+/** Whether this student's seating plan page is due a read, now that they are signed in anyway. */
 export async function seatingDue(deps: CycleDeps, userId: string): Promise<boolean> {
-  const [row] = await deps.db.select({ checkedAt: examSeating.checkedAt }).from(examSeating).where(eq(examSeating.userId, userId));
-  return !row || deps.now().getTime() - row.checkedAt.getTime() >= SEATING_EVERY_MS;
+  const [row] = await deps.db.select({ state: examSeating.state, checkedAt: examSeating.checkedAt }).from(examSeating).where(eq(examSeating.userId, userId));
+  return !row || deps.now().getTime() - row.checkedAt.getTime() >= (row.state === "published" ? SEATING_EVERY_MS : SEATING_LOOK_MS);
 }
 
 /**
- * Reads the exam seating plan page and stores what it shows. A new or changed plan is alerted; the
- * plan's tables are kept (plain text, size-capped by the parser) so the app can show and save them.
- * Returns the events created, and whether the plan was published but had no table we could read.
+ * Students without a plan whose page was last read before someone else's plan came out (or changed),
+ * longest-unread first. Plans come out for everyone at about the same time, so one student's news
+ * is the reason to look at the others now. Each is read once per piece of news.
+ */
+export async function studentsToTell(deps: CycleDeps): Promise<string[]> {
+  const [news] = await deps.db.select({ at: max(examSeating.publishedAt) }).from(examSeating).where(eq(examSeating.state, "published"));
+  if (!news?.at) return [];
+  const rows = await deps.db
+    .select({ userId: examSeating.userId, checkedAt: examSeating.checkedAt })
+    .from(examSeating)
+    .where(and(ne(examSeating.state, "published"), lt(examSeating.checkedAt, news.at)))
+    .orderBy(examSeating.checkedAt);
+  return rows.filter((r) => deps.now().getTime() - r.checkedAt.getTime() >= SEATING_LOOK_MS).map((r) => r.userId);
+}
+
+/**
+ * Reads the exam seating plan page and stores what it shows. A new plan, or a change to a paper still
+ * to come, is alerted. Returns the events created, and whether the plan isn't in the layout we know
+ * (it is then shown to the student as the CMS's own tables).
  */
 export async function syncSeating(deps: CycleDeps, portal: Portal, userId: string): Promise<{ events: number; unreadable: boolean }> {
   const plan = await portal.getExamSeating();
   const now = deps.now();
   const tables = plan.state === "published" ? plan.tables : [];
-  const fingerprint = plan.state === "published" ? plan.fingerprint : null;
-  const exams = tables.reduce((n, t) => n + t.rows.length, 0);
+  const papers = papersFromTables(tables);
+  // Courses listed with no date and no room anywhere: nothing has been planned yet.
+  const published = plan.state === "published" && (papers === null || papers.some(isScheduled));
+  const next: SeatingSnapshot = published ? { state: "published", fingerprint: plan.fingerprint, papers } : { state: "none", fingerprint: null, papers: null };
 
   return deps.db.transaction(async (tx) => {
-    const [prev] = await tx.select().from(examSeating).where(eq(examSeating.userId, userId));
-    const found = diffSeating(prev ? { state: prev.state as "none" | "published", fingerprint: prev.fingerprint } : null, { state: plan.state, fingerprint, exams });
-    const samePlan = prev?.state === "published" && prev.fingerprint === fingerprint;
+    const [row] = await tx.select().from(examSeating).where(eq(examSeating.userId, userId));
+    const prev: SeatingSnapshot | null = row ? { state: row.state === "published" ? "published" : "none", fingerprint: row.fingerprint, papers: papersFromTables(row.tables) } : null;
+    const found = diffSeating(prev, next, now);
+    const samePlan = prev?.state === "published" && found.length === 0;
     const values = {
-      state: plan.state, fingerprint, tables: pgSafe(tables), checkedAt: now,
-      publishedAt: plan.state === "published" ? (samePlan ? prev!.publishedAt : now) : null,
+      state: next.state, fingerprint: next.fingerprint, tables: published ? pgSafe(tables) : [], checkedAt: now,
+      publishedAt: published ? (samePlan ? row!.publishedAt : now) : null,
     };
     await tx.insert(examSeating).values({ userId, ...values }).onConflictDoUpdate({ target: examSeating.userId, set: values });
-    for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: e.payload, createdAt: now });
-    return { events: found.length, unreadable: plan.state === "published" && tables.length === 0 };
+    for (const e of found) await recordEvent(tx, { kind: e.kind, audience: "personal", userId, payload: pgSafe(e.payload), createdAt: now });
+    return { events: found.length, unreadable: published && papers === null };
   });
 }
 

@@ -7,7 +7,7 @@ import { schema, type Db } from "@bahria-alerts/db";
 import { isPortalError, type BahriaPortalClient, type CmsCredentials, type CmsTimetableClass, type PortalErrorCode } from "@bahria-alerts/portal-client";
 import { isVaultError, open } from "@bahria-alerts/vault";
 import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
-import { communityDue, seatingDue, syncCommunity, syncResults, syncSeating } from "./exams.js";
+import { communityDue, seatingDue, studentsToTell, syncCommunity, syncResults, syncSeating } from "./exams.js";
 import { activeAutoFill, clearPendingSurveys, handleSurveys } from "./surveys.js";
 import type { Logger } from "./logger.js";
 import { flushDeliveries } from "./notifier/deliver.js";
@@ -130,9 +130,13 @@ export async function runCycle(deps: CycleDeps, mode: CycleMode = "full"): Promi
   };
 
   try {
-    if (mode === "full") await visitAccounts(deps, result, problem, startedAt, memo);
     const budget = mode === "watch" ? WATCH_BUDGET_MS : (deps.budgetMs ?? DEFAULT_BUDGET_MS);
-    await watchMarks(deps, result, problem, memo, () => deps.now().getTime() - startedAt.getTime() > budget);
+    const overBudget = () => deps.now().getTime() - startedAt.getTime() > budget;
+    if (mode === "full") {
+      await visitAccounts(deps, result, problem, startedAt, memo);
+      await spreadSeating(deps, result, problem, memo, overBudget);
+    }
+    await watchMarks(deps, result, problem, memo, overBudget);
   } catch (err) {
     result.status = "failed";
     result.errorCode = isPortalError(err) ? err.code : "UNEXPECTED";
@@ -300,27 +304,6 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
       await tolerated(err, `results:${label}`);
       personalOk = false;
     }
-    // The seating plan never holds up the rest: a failure here is logged (and, for a changed page,
-    // emailed to the admin) but doesn't mark the visit as failed.
-    if (await seatingDue(deps, a.userId)) {
-      try {
-        const seating = await syncSeating(deps, portal, a.userId);
-        result.stats.events += seating.events;
-        result.stats.pagesRead += 1;
-        if (seating.unreadable) {
-          await adminAlert(
-            deps, "seating", "Bahria Alerts: a seating plan it can't read",
-            "A student's exam seating plan is published, but the page has no table the checker could read. They were alerted and told to open it on the CMS.\n\nThe seating plan parser needs an update (packages/portal-client/src/cms/seating.ts).",
-          );
-        }
-      } catch (err) {
-        const code = await tolerate(deps, a, err, `seating:${label}`, problem, result);
-        if (!code) {
-          if (!isPortalError(err)) throw err;
-          log.warn("Could not read the seating plan", { account: label, code: err.code });
-        }
-      }
-    }
     // Community service hours: like the seating plan, never holds up the rest of the visit.
     if (await communityDue(deps, a.userId)) {
       try {
@@ -335,6 +318,9 @@ async function visitAccount(deps: CycleDeps, a: Account, run: AccountRun, state:
       }
     }
   }
+
+  // ----- the exam seating plan: on any visit, so whoever reads the class pages notices when it comes out -----
+  if (await seatingDue(deps, a.userId)) await readSeating(deps, portal, a, result, problem);
 
   // ----- teacher surveys: they lock the LMS, never the CMS pages. After the personal pages, so
   // the attendance question is answered from attendance read just now. -----
@@ -532,9 +518,51 @@ async function watchMarks(deps: CycleDeps, result: CycleResult, problem: Problem
   }
 }
 
-/** A quick look at one student's attendance page: sign in, read it, done. Returns the courses newly marked. */
-async function watchVisit(deps: CycleDeps, a: Account, memo: AttendanceMemo, result: CycleResult, problem: Problem): Promise<Set<string>> {
-  const { db } = deps;
+/**
+ * Reads one signed-in student's seating plan. Never holds up the rest of a visit: a failure is logged
+ * (and, for a changed page, emailed to the admin) and the page is tried again next time.
+ */
+async function readSeating(deps: CycleDeps, portal: Portal, a: Account, result: CycleResult, problem: Problem): Promise<void> {
+  const label = labelOf(a);
+  try {
+    const seating = await syncSeating(deps, portal, a.userId);
+    result.stats.events += seating.events;
+    result.stats.pagesRead += 1;
+    if (seating.unreadable) {
+      await adminAlert(
+        deps, "seating", "Bahria Alerts: a seating plan it can't read",
+        "A student's exam seating plan is published, but not in the layout the checker knows. They were alerted, and the app shows them the page's own tables (or tells them to open the CMS if it had none).\n\nThe seating plan reader needs an update (packages/portal-client/src/cms/seating.ts and packages/core/src/seating.ts).",
+      );
+    }
+  } catch (err) {
+    const code = await tolerate(deps, a, err, `seating:${label}`, problem, result);
+    if (code) return;
+    if (!isPortalError(err)) throw err;
+    deps.log.warn("Could not read the seating plan", { account: label, code: err.code });
+  }
+}
+
+/** Someone's seating plan is out: everyone still without one is looked at now, not at their next personal check. */
+async function spreadSeating(deps: CycleDeps, result: CycleResult, problem: Problem, memo: AttendanceMemo, overBudget: () => boolean): Promise<void> {
+  const waiting = (await studentsToTell(deps)).filter((id) => !memo.read.has(id));
+  if (waiting.length === 0) return;
+  const byId = new Map((await loadAccounts(deps.db, deps.now())).filter((a) => a.status === "active").map((a) => [a.userId, a]));
+  for (const userId of waiting) {
+    const a = byId.get(userId);
+    if (!a) continue;
+    if (overBudget()) {
+      deps.log.info("Seating plans: out of time, the rest wait for the next check");
+      return;
+    }
+    const portal = await quickSignIn(deps, a, memo, result, problem);
+    if (!portal) continue;
+    await updateAccount(deps.db, a.userId, { loginFailures: 0, lastSignInAt: deps.now() }, deps.now());
+    await readSeating(deps, portal, a, result, problem);
+  }
+}
+
+/** Signs one student in for a quick look at a single CMS page. Null when they can't be signed in (already handled). */
+async function quickSignIn(deps: CycleDeps, a: Account, memo: AttendanceMemo, result: CycleResult, problem: Problem): Promise<Portal | null> {
   const label = labelOf(a);
   memo.read.add(a.userId);
   result.stats.accounts += 1;
@@ -542,25 +570,32 @@ async function watchVisit(deps: CycleDeps, a: Account, memo: AttendanceMemo, res
   const pw = resolvePassword(deps, a);
   if ("skip" in pw) {
     problem("VAULT_KEY", label);
-    return new Set();
+    return null;
   }
   if ("pause" in pw) {
     await pauseAccount(deps, a, "needs_signin");
     problem("NEEDS_SIGNIN", label);
-    return new Set();
+    return null;
   }
 
   const portal = deps.createPortal();
   try {
     await portal.signIn({ enrollment: a.enrollment, password: pw.password, campusId: a.campusId });
+    return portal;
   } catch (err) {
-    if (isPortalError(err, "LOGIN_FAILED")) {
-      await noteLoginFailure(deps, a);
-      problem("LOGIN_FAILED", label);
-      return new Set();
-    }
-    throw err;
+    if (!isPortalError(err, "LOGIN_FAILED")) throw err;
+    await noteLoginFailure(deps, a);
+    problem("LOGIN_FAILED", label);
+    return null;
   }
+}
+
+/** A quick look at one student's attendance page: sign in, read it, done. Returns the courses newly marked. */
+async function watchVisit(deps: CycleDeps, a: Account, memo: AttendanceMemo, result: CycleResult, problem: Problem): Promise<Set<string>> {
+  const { db } = deps;
+  const label = labelOf(a);
+  const portal = await quickSignIn(deps, a, memo, result, problem);
+  if (!portal) return new Set();
 
   const now = deps.now();
   a.loginFailures = 0;

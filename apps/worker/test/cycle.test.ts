@@ -749,11 +749,16 @@ describe("reminders", () => {
 });
 
 describe("exam pages: GPA and the seating plan", () => {
-  const plan = (seat: string): CmsExamSeating => ({
+  const HEADERS = ["Title", "Class", "Date", "Session", "Start Time", "Room", "Row", "Column"];
+  const plan = (room: string, headers = HEADERS): CmsExamSeating => ({
     state: "published",
-    tables: [{ caption: "Final Examination Fall-2026", headers: ["Course", "Date", "Room", "Seat No."], rows: [["Linear Algebra", "12-Jan-2027", "Hall-A", seat]] }],
-    fingerprint: `fp-${seat}`,
+    tables: [{
+      caption: "Final-Term, Fall-2026", headers,
+      rows: [["DSA Lab", "BS-3 (A)", "", "", "", "N/A", "N/A", "N/A"], ["Linear Algebra", "BS-3 (A)", "12/01/2027", "Session - III", "02:30 PM", room, "3", "4"]],
+    }],
+    fingerprint: `fp-${room}`,
   });
+  const seatingOf = async (userId: string) => (await handle.db.select().from(schema.examSeating).where(eq(schema.examSeating.userId, userId)))[0]!;
 
   it("a posted GPA is alerted to that student only, after a silent first read", async () => {
     const saraId = await addStudent(SARA, "sara@example.com");
@@ -776,35 +781,103 @@ describe("exam pages: GPA and the seating plan", () => {
     expect(mailer.take()).toEqual([]); // same GPA read back: nothing new
   });
 
-  it("a seating plan is alerted once when it comes out, again only when it changes, and read at most every 3 hours", async () => {
+  it("a seating plan is noticed at the next check, on the class-page visit, and everyone else is read in the same run", async () => {
+    const [saraId, aliId] = [await addStudent(SARA, "sara@example.com"), await addStudent(ALI, "ali@example.com")];
+    for (const who of [SARA, ALI]) world.student(who);
+    await cycle();
+    expect(mailer.take()).toEqual([]);
+
+    // Half an hour later nobody's personal pages are due: only the owner signs in, for the class pages.
+    advance(HOUR / 2);
+    world.calls = [];
+    await cycle();
+    expect(world.count("signIn")).toBe(1);
+    expect(world.count("getExamSeating", OWNER)).toBe(1);
+
+    advance(HOUR / 2);
+    world.calls = [];
+    for (const who of [OWNER, SARA]) world.students[who]!.seating = plan("E-210"); // Ali's isn't out yet
+    const r = await cycle();
+    expect(r.status).toBe("ok");
+    expect(world.count("getAttendance")).toBe(0);
+    const mails = mailer.take();
+    expect(recipients(mails)).toEqual(["owner@example.com", "sara@example.com"]);
+    for (const m of mails) {
+      expect(m.text).toContain("Exam seating plan is out");
+      expect(m.text).toContain("Your rooms and seats for 1 paper"); // the lab has none
+    }
+    expect(await seatingOf(saraId)).toMatchObject({ state: "published", publishedAt: clock });
+    expect(await seatingOf(aliId)).toMatchObject({ state: "none", checkedAt: clock });
+
+    // The same news never signs Ali in twice.
+    advance(HOUR / 2);
+    world.calls = [];
+    await cycle();
+    expect(world.count("signIn", ALI)).toBe(0);
+    expect(mailer.take()).toEqual([]);
+  });
+
+  it("a published plan is re-read hourly at most, alerts only for real changes, and says what moved", async () => {
+    const owner = world.students[OWNER]!;
+    await cycle();
+    advance(HOUR / 2);
+    owner.seating = plan("N/A");
+    await cycle();
+    expect(mailer.take()[0]!.text).toContain("1 paper, no rooms yet");
+
+    advance(HOUR / 2);
+    world.calls = [];
+    owner.seating = plan("E-210");
+    await cycle();
+    expect(world.count("getExamSeating", OWNER)).toBe(0);
+    advance(HOUR / 2);
+    await cycle();
+    const [mail] = mailer.take();
+    expect(mail!.text).toContain("Exam seating plan changed");
+    expect(mail!.text).toContain("room E-210, row 3, column 4");
+
+    // Same papers under another fingerprint (how plans were stored before 24 Dec 2026): nothing to say.
+    advance(HOUR);
+    owner.seating = { ...plan("E-210"), fingerprint: "other" } as CmsExamSeating;
+    await cycle();
+    expect(mailer.take()).toEqual([]);
+  });
+
+  it("courses listed without any date or room are not a plan yet", async () => {
+    await cycle();
+    advance(HOUR / 2);
+    const p = plan("E-210");
+    world.students[OWNER]!.seating = { ...p, tables: [{ ...(p as any).tables[0], rows: [(p as any).tables[0].rows[0]] }] } as CmsExamSeating;
+    await cycle();
+    expect(mailer.take()).toEqual([]);
+    expect(await seatingOf(deps.owner.id)).toMatchObject({ state: "none", tables: [], publishedAt: null });
+  });
+
+  it("a plan in an unknown layout still alerts the student, and tells the admin", async () => {
+    await cycle();
+    advance(HOUR / 2);
+    world.students[OWNER]!.seating = plan("E-210", ["Paper", ...HEADERS.slice(1)]);
+    await cycle();
+    const mails = mailer.take();
+    expect(mails.some((m) => m.text.includes("Exam seating plan is out"))).toBe(true);
+    expect(mails.some((m) => m.subject.includes("a seating plan it can't read"))).toBe(true);
+  });
+
+  it("looking at the others: a paused account is left alone, and a wrong password stops nothing", async () => {
     await addStudent(SARA, "sara@example.com");
-    const sara = world.student(SARA);
+    await addStudent(ALI, "ali@example.com");
+    for (const who of [SARA, ALI]) world.student(who);
     await cycle();
-    expect(world.count("getExamSeating", SARA)).toBe(1);
-
-    advance(2 * HOUR);
-    sara.seating = plan("A-17");
-    await cycle();
-    expect(world.count("getExamSeating", SARA)).toBe(1); // read 2 hours ago: not due yet
-    expect(mailer.take()).toEqual([]);
-
-    advance(2 * HOUR);
-    await cycle();
-    let mails = mailer.take();
-    expect(recipients(mails)).toEqual(["sara@example.com"]);
-    expect(mails[0]!.text).toContain("Exam seating plan is out");
-    const [stored] = await handle.db.select().from(schema.examSeating).where(eq(schema.examSeating.fingerprint, "fp-A-17"));
-    expect(stored).toMatchObject({ state: "published", tables: [{ rows: [["Linear Algebra", "12-Jan-2027", "Hall-A", "A-17"]] }] });
-
-    advance(4 * HOUR);
-    await cycle();
-    expect(mailer.take()).toEqual([]);
-
-    advance(4 * HOUR);
-    sara.seating = plan("B-02");
-    await cycle();
-    mails = mailer.take();
-    expect(mails[0]!.text).toContain("Exam seating plan changed");
+    await handle.db.update(schema.portalAccounts).set({ status: "needs_signin" }).where(eq(schema.portalAccounts.enrollment, normaliseEnrollment(ALI)));
+    world.students[SARA]!.password = "changed";
+    world.students[OWNER]!.seating = plan("E-210");
+    advance(HOUR / 2);
+    world.calls = [];
+    const r = await cycle();
+    expect(world.count("signIn", ALI)).toBe(0);
+    expect(world.count("signIn", SARA)).toBe(1);
+    expect(r.stats.problems.some((x) => x.startsWith("LOGIN_FAILED@"))).toBe(true);
+    expect(recipients(mailer.take())).toEqual(["owner@example.com"]);
   });
 
   it("a broken seating plan page holds up nothing: attendance, results and the LMS still run, and the admin is told", async () => {

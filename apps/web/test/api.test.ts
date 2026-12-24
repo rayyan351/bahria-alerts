@@ -131,6 +131,13 @@ describe("signing in with the CMS account", () => {
     expect((await signIn(SARA, "sara-pw")).status).toBe(200);
   });
 
+  it("tries sent at the same moment can't slip past the limit together", async () => {
+    const statuses = (await Promise.all(Array.from({ length: 8 }, () => signIn(SARA, "nope")))).map((r) => r.status);
+    expect(statuses.filter((x) => x === 401)).toHaveLength(3);
+    expect(statuses.filter((x) => x === 429)).toHaveLength(5);
+    expect(cms.calls).toHaveLength(3);
+  });
+
   it("at most 10 tries per network per hour", async () => {
     for (let i = 0; i < 10; i++) await signIn(`02-134241-${String(100 + i)}`, "x");
     expect((await signIn(ALI)).status).toBe(429);
@@ -476,14 +483,29 @@ describe("exams", () => {
     ]);
     // Stored as text and returned as text: React escapes it when shown.
     expect(res.seating).toMatchObject({ state: "published", tables: [{ rows: [["Linear Algebra", "Hall-A", "<b>A-17</b>"]] }] });
+    expect(res.seating).toMatchObject({ papers: null, exam: null });
     expect(JSON.stringify(res)).not.toContain("ALI 999");
+  });
+
+  it("a plan in the CMS's layout comes back as papers, without the fee status older rows still hold", async () => {
+    const sara = await signedIn();
+    await handle.db.insert(schema.examSeating).values({
+      userId: sara.userId, state: "published", fingerprint: "fp", checkedAt: clock, publishedAt: clock,
+      tables: [{
+        caption: "Final-Term, Fall-2026", headers: ["#", "Title", "Class", "Date", "Session", "Start Time", "Room", "Row", "Column", "Status", "Fee Defaulter", "Surveys"],
+        rows: [["1", "Linear Algebra", "BS-3 (A)", "29/12/2026", "Session - III", "02:30 PM", "E-210", "3", "4", "N/A", "No", "Completed"]],
+      }],
+    });
+    const { seating } = await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}));
+    expect(seating).toMatchObject({ exam: "Final-Term, Fall-2026", tables: [], papers: [{ title: "Linear Algebra", date: "2026-12-29", start: "14:30", room: "E-210", row: "3", column: "4" }] });
+    expect(JSON.stringify(seating)).not.toMatch(/Defaulter|Completed/);
   });
 
   it("is empty before the first check, hides a taken-down plan's tables, and needs you signed in", async () => {
     const sara = await signedIn();
     expect(await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).toEqual({ cgpa: null, semesters: [], seating: null, community: null });
     await handle.db.insert(schema.examSeating).values({ userId: sara.userId, state: "none", checkedAt: clock, tables: [{ caption: null, headers: [], rows: [["stale"]] }] });
-    expect((await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).seating).toEqual({ state: "none", tables: [], publishedAt: null, checkedAt: clock.toISOString() });
+    expect((await body(await api.exams(req("GET", "/api/exams", { cookie: sara.cookie }), deps, {}))).seating).toEqual({ state: "none", exam: null, papers: null, tables: [], publishedAt: null, checkedAt: clock.toISOString() });
     expect((await api.exams(req("GET", "/api/exams"), deps, {})).status).toBe(401);
   });
 
